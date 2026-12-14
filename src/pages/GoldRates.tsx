@@ -242,6 +242,12 @@ const GoldRates = () => {
               )}
               {live && (
                 <>
+                  {premiumPct === 0 && (
+                    <div className="rounded-lg border border-amber-400 bg-amber-50 dark:bg-amber-950/30 p-2 text-xs text-amber-900 dark:text-amber-200">
+                      ⚠ Premium set nahi hai — neeche ke rate <strong>international (spot)</strong> hain, Sarafa rate nahi.
+                      Neeche "aaj ka Sarafa 24K rate" likh kar <strong>Set</strong> dabayein, rate Sarafa ke barabar ho jayega.
+                    </div>
+                  )}
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
                     {[
                       { label: "24K", value: live24k },
