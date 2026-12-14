@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useBusinessData } from "@/hooks/useBusinessData";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -13,8 +13,17 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { formatCurrency } from "@/lib/currency";
-import { Plus, Printer, Coins, TrendingUp, Calendar } from "lucide-react";
+import { Plus, Printer, Coins, TrendingUp, Calendar, RefreshCw, Radio } from "lucide-react";
 import { tolaRateForKarat, sortRatesLatestFirst } from "@/lib/gold";
+
+// Same time-of-day buckets as the Rate Type dropdown below.
+const rateTypeForNow = () => {
+  const h = new Date().getHours();
+  if (h < 6) return "night";
+  if (h < 12) return "morning";
+  if (h < 18) return "afternoon";
+  return "evening";
+};
 
 const GoldRates = () => {
   const { businessId } = useAuth();
@@ -34,6 +43,70 @@ const GoldRates = () => {
     silver_tola: "",
     notes: "",
   });
+
+  // ── Live rate: international spot (via /api/live-gold-rate) + Sarafa premium ──
+  // Spot gold converted to PKR runs a few % below the local Sarafa board rate,
+  // so the shop sets a premium % (or calibrates it from today's board rate).
+  // Stored per business in this browser only.
+  const premiumKey = `gold-premium-${businessId}`;
+  const [live, setLive] = useState<{ spot_24k_tola: number; spot_silver_tola: number; metal_timestamp: string | null } | null>(null);
+  const [liveError, setLiveError] = useState("");
+  const [liveLoading, setLiveLoading] = useState(false);
+  const [premium, setPremium] = useState("");
+  const [boardRate, setBoardRate] = useState("");
+
+  useEffect(() => {
+    try { setPremium(localStorage.getItem(premiumKey) || ""); } catch { /* storage unavailable */ }
+  }, [premiumKey]);
+
+  const savePremium = (v: string) => {
+    setPremium(v);
+    try { localStorage.setItem(premiumKey, v); } catch { /* storage unavailable */ }
+  };
+
+  const loadLive = async () => {
+    setLiveLoading(true);
+    setLiveError("");
+    try {
+      const res = await window.fetch("/api/live-gold-rate");
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+      setLive(json);
+    } catch (err: any) {
+      setLiveError(err?.message || "Live rate load nahi hua");
+    } finally {
+      setLiveLoading(false);
+    }
+  };
+
+  useEffect(() => { loadLive(); }, []);
+
+  const premiumPct = parseFloat(premium) || 0;
+  const live24k = live ? Math.round(live.spot_24k_tola * (1 + premiumPct / 100)) : 0;
+
+  const calibrateFromBoard = () => {
+    const b = parseFloat(boardRate) || 0;
+    if (!live || b <= 0) return;
+    savePremium(((b / live.spot_24k_tola - 1) * 100).toFixed(2));
+    setBoardRate("");
+  };
+
+  const useLiveRate = () => {
+    if (!live) return;
+    const now = new Date();
+    setForm({
+      rate_date: now.toISOString().slice(0, 10),
+      rate_time: now.toTimeString().slice(0, 5),
+      rate_type: rateTypeForNow(),
+      tola_24k: String(live24k),
+      tola_22k: String(tolaRateForKarat(live24k, 22)),
+      tola_21k: String(tolaRateForKarat(live24k, 21)),
+      tola_18k: String(tolaRateForKarat(live24k, 18)),
+      silver_tola: live.spot_silver_tola ? String(live.spot_silver_tola) : "",
+      notes: `Live: spot ${live.spot_24k_tola} + ${premiumPct}% premium`,
+    });
+    setOpen(true);
+  };
 
   const handleSubmit = async () => {
     if (!businessId) return;
@@ -153,6 +226,73 @@ const GoldRates = () => {
           <StatCard title="Latest 22K" value={latest ? formatCurrency(latest.tola_22k) : "-"} subtitle="per tola" icon={TrendingUp} gradient="green" />
           <StatCard title="Latest Silver" value={latest ? formatCurrency(latest.silver_tola) : "-"} subtitle="per tola" icon={Coins} gradient="blue" />
           <StatCard title="Records" value={String(rates.length)} icon={Calendar} gradient="purple" />
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 print:hidden">
+          <Card className="lg:col-span-2">
+            <CardHeader className="pb-3 flex flex-row items-center justify-between space-y-0">
+              <CardTitle className="text-sm flex items-center gap-2"><Radio className="w-4 h-4 text-red-500" /> Live Rate</CardTitle>
+              <Button variant="ghost" size="sm" className="gap-1 h-7" onClick={loadLive} disabled={liveLoading}>
+                <RefreshCw className={`w-3.5 h-3.5 ${liveLoading ? "animate-spin" : ""}`} /> Refresh
+              </Button>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {liveError && (
+                <p className="text-xs text-destructive">Live rate nahi mila: {liveError}</p>
+              )}
+              {live && (
+                <>
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
+                    {[
+                      { label: "24K", value: live24k },
+                      { label: "22K", value: tolaRateForKarat(live24k, 22) },
+                      { label: "21K", value: tolaRateForKarat(live24k, 21) },
+                      { label: "18K", value: tolaRateForKarat(live24k, 18) },
+                      { label: "Silver", value: live.spot_silver_tola },
+                    ].map(r => (
+                      <div key={r.label} className="rounded-lg border bg-amber-50/60 dark:bg-amber-950/20 p-2">
+                        <div className="text-[11px] text-muted-foreground">{r.label} / Tola</div>
+                        <div className="font-semibold text-sm">{formatCurrency(r.value)}</div>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    International spot 24K: {formatCurrency(live.spot_24k_tola)} / tola
+                    {live.metal_timestamp ? ` · ${new Date(live.metal_timestamp).toLocaleString()}` : ""} · Source: metals.dev
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-xs text-muted-foreground">Sarafa Premium %</label>
+                      <Input type="number" step="0.01" placeholder="e.g. 5.5" value={premium} onChange={e => savePremium(e.target.value)} />
+                    </div>
+                    <div>
+                      <label className="text-xs text-muted-foreground">Ya aaj ka Sarafa 24K rate likhein (premium khud nikle ga)</label>
+                      <div className="flex gap-1">
+                        <Input type="number" placeholder="e.g. 402000" value={boardRate} onChange={e => setBoardRate(e.target.value)} />
+                        <Button type="button" variant="outline" onClick={calibrateFromBoard} disabled={!boardRate}>Set</Button>
+                      </div>
+                    </div>
+                  </div>
+                  <Button className="w-full gap-2" onClick={useLiveRate}><Plus className="w-4 h-4" /> Ye Rate Save Karein</Button>
+                </>
+              )}
+              {!live && !liveError && <p className="text-xs text-muted-foreground">Loading...</p>}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-3"><CardTitle className="text-sm">Sarafa Rate (PakGold)</CardTitle></CardHeader>
+            <CardContent>
+              {/* Official free PakGold widget — branding must stay visible per their terms. */}
+              <iframe
+                src="https://www.pakgold.net/widget/board?city=rawalpindi"
+                title="PakGold live gold rate widget"
+                loading="lazy"
+                scrolling="no"
+                style={{ width: "100%", maxWidth: 420, height: 320, border: 0, borderRadius: 12 }}
+              />
+            </CardContent>
+          </Card>
         </div>
 
         <Card>
