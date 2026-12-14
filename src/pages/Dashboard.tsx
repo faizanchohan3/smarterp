@@ -4,6 +4,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import AppLayout from "@/components/layout/AppLayout";
 import StatCard from "@/components/shared/StatCard";
+import SarafaCredit from "@/components/shared/SarafaCredit";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ShoppingCart, Receipt, Wallet, TrendingUp, TrendingDown, ArrowDownCircle, ArrowUpCircle, BellRing, Download, Upload, Database } from "lucide-react";
@@ -267,7 +268,10 @@ const Dashboard = () => {
                   <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
                   Latest Gold Rate ({new Date(latestRate.rate_date).toLocaleDateString()}{latestRate.rate_time ? ` ${formatRateTime(latestRate.rate_time)}` : ""}{latestRate.rate_type ? ` — ${latestRate.rate_type}` : ""})
                 </div>
-                <button onClick={() => navigate("/gold-rates")} className="text-xs underline text-amber-700 dark:text-amber-400">Manage</button>
+                <div className="flex items-center gap-3 text-xs text-amber-700 dark:text-amber-400">
+                  <SarafaCredit rate={latestRate} />
+                  <button onClick={() => navigate("/gold-rates")} className="underline">Manage</button>
+                </div>
               </div>
               <div className="mt-2 grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs sm:text-sm">
                 <div className="rounded-lg bg-amber-500/15 px-2 py-1.5"><div className="font-semibold">24K</div><div className="font-bold">{formatCurrency(latestRate.tola_24k)}</div></div>

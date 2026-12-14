@@ -4,9 +4,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { Coins, X, Eye } from "lucide-react";
 import { formatCurrency } from "@/lib/currency";
 import { formatRateTime } from "@/lib/gold";
+import { autoSyncSarafaRate } from "@/lib/sarafaRate";
 import { Button } from "@/components/ui/button";
+import SarafaCredit from "@/components/shared/SarafaCredit";
 
 const STORAGE_KEY = "gold-rate-bar-hidden";
+const AUTO_SYNC_MS = 10 * 60 * 1000;
 
 const GoldRateBar = () => {
   const { businessId } = useAuth();
@@ -30,6 +33,16 @@ const GoldRateBar = () => {
     const handler = () => fetchLatest();
     window.addEventListener("gold-rate-updated", handler);
     return () => window.removeEventListener("gold-rate-updated", handler);
+  }, [businessId]);
+
+  // The bar is on every business page, so it drives the Sarafa auto-update:
+  // check the feed now and every 10 minutes; a new reading gets saved and
+  // fires "gold-rate-updated", which refreshes this bar and the Dashboard.
+  useEffect(() => {
+    if (!businessId) return;
+    autoSyncSarafaRate(businessId);
+    const id = window.setInterval(() => autoSyncSarafaRate(businessId), AUTO_SYNC_MS);
+    return () => window.clearInterval(id);
   }, [businessId]);
 
   const toggle = () => {
@@ -66,6 +79,7 @@ const GoldRateBar = () => {
             <span className="text-amber-900/70 hidden sm:inline">
               (Updated: {new Date(rate.rate_date).toLocaleDateString()}{rate.rate_time ? ` ${formatRateTime(rate.rate_time)}` : ""}{rate.rate_type ? ` — ${rate.rate_type}` : ""})
             </span>
+            <SarafaCredit rate={rate} className="text-amber-900/80 text-xs" />
           </div>
         ) : (
           <span className="italic opacity-80">No rates yet — add from Gold Rates page</span>

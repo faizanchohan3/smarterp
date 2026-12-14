@@ -9,6 +9,7 @@ import StatusBadge from "@/components/shared/StatusBadge";
 import BarcodeScanner from "@/components/shared/BarcodeScanner";
 import ProductCombobox from "@/components/shared/ProductCombobox";
 import ImageUpload from "@/components/shared/ImageUpload";
+import SarafaCredit from "@/components/shared/SarafaCredit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -578,7 +579,8 @@ const Sales = () => {
                       <div className="font-semibold mb-1">
                         Latest Gold Rate ({new Date(latestRate.rate_date).toLocaleDateString()}
                         {latestRate.rate_time ? ` ${formatRateTime(latestRate.rate_time)}` : ""}
-                        {latestRate.rate_type ? ` — ${latestRate.rate_type}` : ""}) — pick one to auto-fill:
+                        {latestRate.rate_type ? ` — ${latestRate.rate_type}` : ""}) — pick one to auto-fill:{" "}
+                        <SarafaCredit rate={latestRate} className="font-normal" />
                       </div>
                       <div className="flex flex-wrap gap-1.5">
                         {[

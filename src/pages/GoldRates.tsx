@@ -15,28 +15,10 @@ import { useToast } from "@/hooks/use-toast";
 import { formatCurrency } from "@/lib/currency";
 import { Plus, Printer, Coins, TrendingUp, Calendar, RefreshCw, Radio } from "lucide-react";
 import { tolaRateForKarat, sortRatesLatestFirst } from "@/lib/gold";
-
-// Same time-of-day buckets as the Rate Type dropdown below.
-const rateTypeForNow = () => {
-  const h = new Date().getHours();
-  if (h < 6) return "night";
-  if (h < 12) return "morning";
-  if (h < 18) return "afternoon";
-  return "evening";
-};
-
-interface SarafaRate {
-  date: string;
-  gold24Tola: number;
-  silverTola?: number;
-  updatedAt?: string;
-  change?: number;
-  board?: { date: string; time?: string; rate: number };
-}
-
-// Shared across page visits so re-opening Gold Rates doesn't refetch.
-const SARAFA_CACHE_MS = 2 * 60 * 1000;
-let sarafaCache: { at: number; data: SarafaRate } | null = null;
+import {
+  type SarafaRate, type SarafaSource, fetchSarafaRate, getCachedSarafaRate, hasBoardRate,
+  pickSarafaReading, rateTypeForTime, isSarafaAutoOn, setSarafaAutoOn, autoSyncSarafaRate,
+} from "@/lib/sarafaRate";
 
 const GoldRates = () => {
   const { businessId } = useAuth();
@@ -57,31 +39,18 @@ const GoldRates = () => {
     notes: "",
   });
 
-  // ── Live Sarafa rate from SarafaRate (https://sarafarate.com/rate.json) ──
-  // Free, keyless, CORS-open JSON. `board` is the Karachi Sarafa bazaar board
-  // (updates a few times a day); `gold24Tola` is the All Pakistan Sarafa
-  // Association rate (once a day). Their only condition is a visible
-  // "Rate: SarafaRate" credit link wherever the number is shown, plus fair use
-  // (fetch at most every couple of minutes) — hence the module-level cache.
-  const [live, setLive] = useState<SarafaRate | null>(sarafaCache?.data ?? null);
+  // ── Live Sarafa rate (see src/lib/sarafaRate.ts) ──
+  const [live, setLive] = useState<SarafaRate | null>(getCachedSarafaRate());
   const [liveError, setLiveError] = useState("");
   const [liveLoading, setLiveLoading] = useState(false);
-  const [liveSource, setLiveSource] = useState<"board" | "association">("board");
+  const [liveSource, setLiveSource] = useState<SarafaSource>("board");
+  const [autoOn, setAutoOn] = useState(isSarafaAutoOn);
 
   const loadLive = async (force = false) => {
-    if (!force && sarafaCache && Date.now() - sarafaCache.at < SARAFA_CACHE_MS) {
-      setLive(sarafaCache.data);
-      return;
-    }
     setLiveLoading(true);
     setLiveError("");
     try {
-      const res = await window.fetch("https://sarafarate.com/rate.json", { cache: "no-store" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json: SarafaRate = await res.json();
-      if (!(Number(json.gold24Tola) > 0)) throw new Error("Rate missing in response");
-      sarafaCache = { at: Date.now(), data: json };
-      setLive(json);
+      setLive(await fetchSarafaRate(force));
     } catch (err: any) {
       setLiveError(err?.message || "Sarafa rate load nahi hua");
     } finally {
@@ -91,26 +60,39 @@ const GoldRates = () => {
 
   useEffect(() => { loadLive(); }, []);
 
-  const hasBoard = Number(live?.board?.rate) > 0;
-  const source = liveSource === "board" && hasBoard ? "board" : "association";
-  const live24k = !live ? 0 : source === "board" ? Number(live.board!.rate) : Number(live.gold24Tola);
-  const liveLabel = !live ? "" : source === "board"
-    ? `Karachi Sarafa board ${live.board!.date}${live.board!.time ? ` ${live.board!.time}` : ""}`
-    : `Sarafa Association ${live.date}`;
+  // The nav bar's auto-update may save a new rate while this page is open.
+  useEffect(() => {
+    const handler = () => fetch();
+    window.addEventListener("gold-rate-updated", handler);
+    return () => window.removeEventListener("gold-rate-updated", handler);
+  }, [fetch]);
+
+  const toggleAuto = () => {
+    const next = !autoOn;
+    setSarafaAutoOn(next);
+    setAutoOn(next);
+    if (next && businessId) autoSyncSarafaRate(businessId);
+  };
+
+  const hasBoard = hasBoardRate(live);
+  const reading = live ? pickSarafaReading(live, liveSource) : null;
+  const source = reading?.source ?? "association";
+  const live24k = reading?.rate24k ?? 0;
+  const liveLabel = reading?.label ?? "";
 
   const useLiveRate = () => {
-    if (!live) return;
+    if (!live || !reading) return;
     const now = new Date();
     setForm({
       rate_date: now.toISOString().slice(0, 10),
       rate_time: now.toTimeString().slice(0, 5),
-      rate_type: rateTypeForNow(),
+      rate_type: rateTypeForTime(),
       tola_24k: String(live24k),
       tola_22k: String(tolaRateForKarat(live24k, 22)),
       tola_21k: String(tolaRateForKarat(live24k, 21)),
       tola_18k: String(tolaRateForKarat(live24k, 18)),
       silver_tola: Number(live.silverTola) > 0 ? String(live.silverTola) : "",
-      notes: `Rate: SarafaRate — ${liveLabel}`,
+      notes: reading.note,
     });
     setOpen(true);
   };
@@ -290,7 +272,20 @@ const GoldRates = () => {
                     {/* Attribution is SarafaRate's condition for using the feed — keep it visible. */}
                     <a href="https://sarafarate.com/" target="_blank" rel="noopener noreferrer" className="underline">Rate: SarafaRate</a>
                   </p>
-                  <Button className="w-full gap-2" onClick={useLiveRate}><Plus className="w-4 h-4" /> Ye Rate Save Karein</Button>
+                  <div className="flex items-center justify-between gap-2 rounded-lg border p-2">
+                    <div className="text-xs">
+                      <div className="font-semibold">Auto-update {autoOn ? "ON" : "OFF"}</div>
+                      <div className="text-muted-foreground">
+                        {autoOn
+                          ? "Naya Karachi board rate khud save hota hai — nav bar, Dashboard & Sales mein khud aa jata hai (har 10 min check)."
+                          : "Rate sirf neeche wale button se save hoga."}
+                      </div>
+                    </div>
+                    <Button type="button" size="sm" variant={autoOn ? "default" : "outline"} onClick={toggleAuto}>
+                      {autoOn ? "Band Karein" : "Chalu Karein"}
+                    </Button>
+                  </div>
+                  <Button className="w-full gap-2" variant="outline" onClick={useLiveRate}><Plus className="w-4 h-4" /> Ye Rate Save Karein</Button>
                 </>
               )}
               {!live && !liveError && <p className="text-xs text-muted-foreground">Loading...</p>}
