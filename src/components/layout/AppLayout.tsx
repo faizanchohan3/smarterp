@@ -22,11 +22,11 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => {
 
       <div className="flex-1 flex flex-col min-w-0">
         {/* Mobile top bar */}
-        <header className="md:hidden sticky top-0 z-40 bg-gradient-sidebar text-amber-100 border-b border-sidebar-border print:hidden">
+        <header className="md:hidden sticky top-0 z-40 bg-gradient-sidebar text-sidebar-foreground border-b border-sidebar-border print:hidden">
           <div className="flex items-center justify-between px-3 py-2.5">
             <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
               <SheetTrigger asChild>
-                <Button variant="ghost" size="icon" className="text-amber-100 hover:bg-white/10 hover:text-amber-100">
+                <Button variant="ghost" size="icon" className="text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground" aria-label="Open menu">
                   <Menu className="w-5 h-5" />
                 </Button>
               </SheetTrigger>
@@ -37,20 +37,20 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => {
 
             <div className="flex items-center gap-2 min-w-0">
               {shopLogo ? (
-                <Avatar className="w-8 h-8 rounded-lg ring-1 ring-amber-400/40">
+                <Avatar className="w-8 h-8 rounded-md ring-1 ring-sidebar-primary/50">
                   <AvatarImage src={shopLogo} className="object-cover" />
-                  <AvatarFallback className="rounded-lg bg-gradient-gold text-amber-950 text-xs font-bold">
+                  <AvatarFallback className="rounded-md bg-sidebar-primary text-sidebar-primary-foreground text-xs font-semibold">
                     {(ownerName || "S")[0]?.toUpperCase()}
                   </AvatarFallback>
                 </Avatar>
               ) : (
-                <div className="w-8 h-8 rounded-lg bg-gradient-gold flex items-center justify-center">
+                <div className="w-8 h-8 rounded-md bg-sidebar-accent ring-1 ring-sidebar-primary/40 flex items-center justify-center">
                   <img src={goldLogo} alt="Gold ERP" className="w-6 h-6 object-contain" loading="lazy" width={512} height={512} />
                 </div>
               )}
               <div className="min-w-0">
-                <p className="text-xs font-bold truncate leading-tight">{shopName || "Gold Jewellery ERP"}</p>
-                <p className="text-[10px] text-amber-200/70 truncate leading-tight">{ownerName || "Business"}</p>
+                <p className="font-display text-base font-bold truncate leading-tight">{shopName || "Gold Jewellery ERP"}</p>
+                <p className="text-[11px] text-sidebar-muted truncate leading-tight">{ownerName || "Business"}</p>
               </div>
             </div>
 

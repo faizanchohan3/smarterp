@@ -221,15 +221,12 @@ const Dashboard = () => {
   return (
     <AppLayout>
       <div className="space-y-6 animate-fade-in">
-        <div className="rounded-2xl bg-gradient-hero p-5 sm:p-6 text-amber-50 shadow-gold relative overflow-hidden">
-          <div className="absolute -right-10 -top-10 w-48 h-48 bg-amber-400/20 rounded-full blur-3xl" />
-          <div className="relative">
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-              Welcome back <span className="text-gradient-gold">✨</span>
-            </h1>
-            <p className="text-sm text-amber-100/80 mt-1">Your gold business at a glance</p>
-          </div>
-        </div>
+        <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-1 border-b pb-4">
+          <h1 className="text-4xl sm:text-5xl leading-none">{shopName || "Dashboard"}</h1>
+          <p className="text-sm text-muted-foreground">
+            {new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
+          </p>
+        </header>
 
         <Card className="border-amber-500/20 shadow-soft">
           <CardContent className="p-3 sm:p-4 flex items-center justify-between flex-wrap gap-3">

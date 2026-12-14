@@ -6,9 +6,22 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
-import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
-import { Trash2, Edit2, Key } from "lucide-react";
+import { Trash2, Pencil, KeyRound, Check, X } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+const STATUS_STYLES: Record<string, string> = {
+  pending: "bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-200",
+  approved: "bg-emerald-100 text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-200",
+  rejected: "bg-rose-100 text-rose-900 dark:bg-rose-500/15 dark:text-rose-200",
+};
+const STATUS_LABEL: Record<string, string> = { pending: "Waiting", approved: "Approved", rejected: "Rejected" };
+const FILTERS = [
+  { key: "all", label: "All" },
+  { key: "pending", label: "Waiting" },
+  { key: "approved", label: "Approved" },
+  { key: "rejected", label: "Rejected" },
+];
 import { adminResetPassword } from "@/lib/adminApi";
 
 const AdminShopsEnhanced = () => {
@@ -18,6 +31,7 @@ const AdminShopsEnhanced = () => {
   const [editForm, setEditForm] = useState<any>({});
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [newPassword, setNewPassword] = useState("");
+  const [filter, setFilter] = useState("all");
   const { toast } = useToast();
 
   const handleResetPassword = async () => {
@@ -126,13 +140,9 @@ const AdminShopsEnhanced = () => {
       key: "status",
       label: "Status",
       render: (v: string) => (
-        <Badge
-          variant={
-            v === "approved" ? "default" : v === "pending" ? "secondary" : "destructive"
-          }
-        >
-          {v}
-        </Badge>
+        <span className={cn("inline-flex rounded-full px-2 py-0.5 text-xs font-medium", STATUS_STYLES[v] || "bg-muted text-muted-foreground")}>
+          {STATUS_LABEL[v] || v}
+        </span>
       ),
     },
     { key: "created_at", label: "Registered", render: (v: string) => new Date(v).toLocaleDateString() },
@@ -140,41 +150,34 @@ const AdminShopsEnhanced = () => {
       key: "id",
       label: "Actions",
       render: (_: any, row: any) => (
-        <div className="flex gap-2">
-          <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); openEdit(row); }}>
-            <Edit2 className="w-4 h-4" /> Edit
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={!row.user_id}
-            onClick={(e) => { e.stopPropagation(); setSelectedShop(row); setNewPassword(""); setPasswordOpen(true); }}
-          >
-            <Key className="w-4 h-4" /> Password
-          </Button>
+        <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
           {row.status !== "approved" && (
-            <Button size="sm" onClick={(e) => { e.stopPropagation(); updateStatus(row.id, "approved"); }}>
-              Approve
+            <Button size="sm" className="h-8 gap-1" onClick={() => updateStatus(row.id, "approved")}>
+              <Check className="w-3.5 h-3.5" /> Approve
             </Button>
           )}
-          {row.status !== "rejected" && (
-            <Button
-              size="sm"
-              variant="destructive"
-              onClick={(e) => { e.stopPropagation(); updateStatus(row.id, "rejected"); }}
-            >
-              Reject
+          {row.status === "pending" && (
+            <Button size="sm" variant="outline" className="h-8 gap-1 text-destructive hover:text-destructive" onClick={() => updateStatus(row.id, "rejected")}>
+              <X className="w-3.5 h-3.5" /> Reject
             </Button>
           )}
+          <Button size="icon" variant="ghost" className="h-8 w-8" title="Edit shop" aria-label={`Edit ${row.shop_name}`} onClick={() => openEdit(row)}>
+            <Pencil className="w-4 h-4" />
+          </Button>
           <Button
-            size="sm"
-            variant="destructive"
-            onClick={(e) => {
-              e.stopPropagation();
-              deleteShop(row.id, row.shop_name);
-            }}
+            size="icon" variant="ghost" className="h-8 w-8" disabled={!row.user_id}
+            title="Reset owner password" aria-label={`Reset password for ${row.shop_name}`}
+            onClick={() => { setSelectedShop(row); setNewPassword(""); setPasswordOpen(true); }}
           >
-            <Trash2 className="w-4 h-4" /> Delete
+            <KeyRound className="w-4 h-4" />
+          </Button>
+          {row.status === "approved" && (
+            <Button size="sm" variant="ghost" className="h-8 text-muted-foreground" onClick={() => updateStatus(row.id, "rejected")}>
+              Suspend
+            </Button>
+          )}
+          <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive hover:text-destructive" title="Delete shop" aria-label={`Delete ${row.shop_name}`} onClick={() => deleteShop(row.id, row.shop_name)}>
+            <Trash2 className="w-4 h-4" />
           </Button>
         </div>
       ),
@@ -183,8 +186,32 @@ const AdminShopsEnhanced = () => {
 
   return (
     <AppLayout>
-      <div className="space-y-4 animate-fade-in">
-        <h1 className="text-2xl font-bold">Manage Shops</h1>
+      <div className="space-y-5">
+        <header className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div>
+            <h1 className="text-4xl">Shops</h1>
+            <p className="text-sm text-muted-foreground mt-1">Approve sign-ups, edit shop details and reset owner passwords.</p>
+          </div>
+          <div role="tablist" aria-label="Filter by status" className="inline-flex rounded-md border bg-card p-0.5 self-start sm:self-auto">
+            {FILTERS.map(f => {
+              const count = f.key === "all" ? shops.length : shops.filter(s => s.status === f.key).length;
+              return (
+                <button
+                  key={f.key}
+                  role="tab"
+                  aria-selected={filter === f.key}
+                  onClick={() => setFilter(f.key)}
+                  className={cn(
+                    "px-3 py-1.5 text-sm rounded-[5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    filter === f.key ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {f.label} <span className="tabular-nums opacity-70">{count}</span>
+                </button>
+              );
+            })}
+          </div>
+        </header>
 
         {/* Edit Shop Dialog */}
         <Dialog open={editOpen} onOpenChange={setEditOpen}>
@@ -224,7 +251,7 @@ const AdminShopsEnhanced = () => {
         <Dialog open={passwordOpen} onOpenChange={setPasswordOpen}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Reset Password — {selectedShop?.shop_name}</DialogTitle>
+              <DialogTitle>Reset password for {selectedShop?.shop_name}</DialogTitle>
             </DialogHeader>
             <div className="space-y-4">
               <p className="text-sm text-muted-foreground">
@@ -243,7 +270,7 @@ const AdminShopsEnhanced = () => {
           </DialogContent>
         </Dialog>
 
-        <DataTable columns={columns} data={shops} />
+        <DataTable columns={columns} data={filter === "all" ? shops : shops.filter(s => s.status === filter)} />
       </div>
     </AppLayout>
   );

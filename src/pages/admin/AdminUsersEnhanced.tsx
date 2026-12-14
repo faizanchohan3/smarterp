@@ -6,9 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
-import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Trash2, Lock, Key } from "lucide-react";
+import { Trash2, KeyRound, UserCog } from "lucide-react";
+
+const ROLE_LABEL: Record<string, string> = { super_admin: "Super admin", business_admin: "Shop owner", staff: "Staff" };
 import { adminResetPassword, adminDeleteUser } from "@/lib/adminApi";
 
 const AdminUsersEnhanced = () => {
@@ -107,9 +108,15 @@ const AdminUsersEnhanced = () => {
       key: "role",
       label: "Role",
       render: (v: string) => (
-        <Badge variant={v === "super_admin" ? "default" : "secondary"}>
-          {v?.replace("_", " ").toUpperCase()}
-        </Badge>
+        <span className={
+          v === "super_admin"
+            ? "inline-flex rounded-full px-2 py-0.5 text-xs font-medium bg-primary text-primary-foreground"
+            : v === "staff"
+              ? "inline-flex rounded-full px-2 py-0.5 text-xs font-medium bg-secondary text-secondary-foreground"
+              : "inline-flex rounded-full px-2 py-0.5 text-xs font-medium bg-bullion-pale text-[hsl(43_59%_26%)] dark:text-bullion"
+        }>
+          {ROLE_LABEL[v] || v}
+        </span>
       ),
     },
     {
@@ -121,40 +128,25 @@ const AdminUsersEnhanced = () => {
       key: "user_id",
       label: "Actions",
       render: (_: any, row: any) => (
-        <div className="flex gap-2">
+        <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
           <Button
-            size="sm"
-            variant="outline"
-            onClick={(e) => {
-              e.stopPropagation();
-              setSelectedUser(row);
-              setNewPassword("");
-              setPasswordDialogOpen(true);
-            }}
+            size="sm" variant="ghost" className="h-8 gap-1.5"
+            onClick={() => { setSelectedUser(row); setNewPassword(""); setPasswordDialogOpen(true); }}
           >
-            <Key className="w-4 h-4" /> Password
+            <KeyRound className="w-4 h-4" /> Password
           </Button>
           <Button
-            size="sm"
-            variant="outline"
-            onClick={(e) => {
-              e.stopPropagation();
-              setSelectedUser(row);
-              setNewRole(row.role);
-              setChangeRoleDialogOpen(true);
-            }}
+            size="sm" variant="ghost" className="h-8 gap-1.5"
+            onClick={() => { setSelectedUser(row); setNewRole(row.role); setChangeRoleDialogOpen(true); }}
           >
-            <Lock className="w-4 h-4" /> Role
+            <UserCog className="w-4 h-4" /> Role
           </Button>
           <Button
-            size="sm"
-            variant="destructive"
-            onClick={(e) => {
-              e.stopPropagation();
-              deleteUser(row.user_id, row.full_name);
-            }}
+            size="icon" variant="ghost" className="h-8 w-8 text-destructive hover:text-destructive"
+            title="Delete user" aria-label={`Delete ${row.full_name || row.email}`}
+            onClick={() => deleteUser(row.user_id, row.full_name)}
           >
-            <Trash2 className="w-4 h-4" /> Delete
+            <Trash2 className="w-4 h-4" />
           </Button>
         </div>
       ),
@@ -163,14 +155,19 @@ const AdminUsersEnhanced = () => {
 
   return (
     <AppLayout>
-      <div className="space-y-4 animate-fade-in">
-        <h1 className="text-2xl font-bold">All Users</h1>
+      <div className="space-y-5">
+        <header>
+          <h1 className="text-4xl">Users</h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            {users.length} people can sign in. Change their role, reset a password, or remove access.
+          </p>
+        </header>
 
         {/* Change Password Dialog */}
         <Dialog open={passwordDialogOpen} onOpenChange={setPasswordDialogOpen}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Change Password - {selectedUser?.full_name}</DialogTitle>
+              <DialogTitle>Reset password for {selectedUser?.full_name || selectedUser?.email}</DialogTitle>
             </DialogHeader>
             <div className="space-y-4">
               <p className="text-sm text-muted-foreground">
@@ -193,7 +190,7 @@ const AdminUsersEnhanced = () => {
         <Dialog open={changeRoleDialogOpen} onOpenChange={setChangeRoleDialogOpen}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Change Role - {selectedUser?.full_name}</DialogTitle>
+              <DialogTitle>Change role for {selectedUser?.full_name || selectedUser?.email}</DialogTitle>
             </DialogHeader>
             <div className="space-y-4">
               <Select value={newRole} onValueChange={setNewRole}>
@@ -201,8 +198,8 @@ const AdminUsersEnhanced = () => {
                   <SelectValue placeholder="Select Role" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="super_admin">Super Admin</SelectItem>
-                  <SelectItem value="business_admin">Business Admin</SelectItem>
+                  <SelectItem value="super_admin">Super admin</SelectItem>
+                  <SelectItem value="business_admin">Shop owner</SelectItem>
                   <SelectItem value="staff">Staff</SelectItem>
                 </SelectContent>
               </Select>

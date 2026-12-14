@@ -1,97 +1,111 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Playfair+Display:wght@600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Cormorant+Garamond:wght@600;700&display=swap');
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/*
+  "Velvet tray" theme — the deep green velvet jewellers lay pieces on, with
+  bullion gold used only as an accent (active state, rates, focus).
+    Velvet    #143A2F  sidebar, primary actions
+    Velvet-dk #0E2B23  rate board, hero
+    Bullion   #B08A2E  accent
+    Bullion-p #EFE3BF  accent tint
+    Porcelain #F4F5F1  app background
+    Ink       #18211D  text
+*/
 @layer base {
   :root {
-    --background: 40 30% 98%;
-    --foreground: 25 30% 12%;
+    --background: 75 17% 95%;
+    --foreground: 153 16% 11%;
     --card: 0 0% 100%;
-    --card-foreground: 25 30% 12%;
+    --card-foreground: 153 16% 11%;
     --popover: 0 0% 100%;
-    --popover-foreground: 25 30% 12%;
+    --popover-foreground: 153 16% 11%;
 
-    --primary: 38 92% 50%;
-    --primary-foreground: 25 40% 12%;
-    --primary-glow: 45 100% 65%;
+    --primary: 163 49% 15%;
+    --primary-foreground: 45 60% 96%;
+    --primary-glow: 45 60% 62%;
 
-    --secondary: 40 30% 94%;
-    --secondary-foreground: 25 30% 12%;
-    --muted: 40 20% 94%;
-    --muted-foreground: 25 12% 42%;
-    --accent: 38 92% 50%;
-    --accent-foreground: 25 40% 12%;
-    --destructive: 0 84% 60%;
+    --secondary: 80 12% 91%;
+    --secondary-foreground: 153 16% 11%;
+    --muted: 80 12% 92%;
+    --muted-foreground: 155 8% 38%;
+    --accent: 45 55% 91%;
+    --accent-foreground: 153 16% 11%;
+    --destructive: 0 65% 48%;
     --destructive-foreground: 0 0% 100%;
-    --border: 40 20% 88%;
-    --input: 40 20% 88%;
-    --ring: 38 92% 50%;
-    --radius: 0.75rem;
+    --border: 90 10% 86%;
+    --input: 90 10% 82%;
+    --ring: 43 59% 43%;
+    --radius: 0.625rem;
 
-    --success: 142 76% 36%;
+    --success: 152 55% 30%;
     --success-foreground: 0 0% 100%;
-    --warning: 38 92% 50%;
-    --warning-foreground: 25 40% 12%;
-    --info: 217 91% 60%;
+    --warning: 38 85% 42%;
+    --warning-foreground: 0 0% 100%;
+    --info: 205 70% 40%;
     --info-foreground: 0 0% 100%;
 
-    /* Gold gradient sidebar — deep navy/charcoal with gold accents */
-    --sidebar-background: 25 35% 8%;
-    --sidebar-foreground: 40 30% 96%;
-    --sidebar-primary: 38 92% 55%;
-    --sidebar-primary-foreground: 25 40% 12%;
-    --sidebar-accent: 38 92% 55%;
-    --sidebar-accent-foreground: 25 40% 12%;
-    --sidebar-border: 25 25% 16%;
-    --sidebar-ring: 38 92% 55%;
-    --sidebar-muted: 40 15% 65%;
+    --bullion: 43 59% 43%;
+    --bullion-pale: 45 60% 84%;
 
-    /* Brand gradients */
-    --gradient-gold: linear-gradient(135deg, hsl(45 100% 60%), hsl(35 95% 50%) 50%, hsl(28 90% 45%));
-    --gradient-gold-soft: linear-gradient(135deg, hsl(45 100% 95%), hsl(38 95% 88%));
-    --gradient-sidebar: linear-gradient(180deg, hsl(25 40% 10%) 0%, hsl(25 30% 6%) 100%);
-    --gradient-hero: linear-gradient(135deg, hsl(25 40% 10%) 0%, hsl(28 45% 18%) 50%, hsl(38 92% 35%) 100%);
+    --sidebar-background: 163 49% 15%;
+    --sidebar-foreground: 45 30% 94%;
+    --sidebar-primary: 43 62% 58%;
+    --sidebar-primary-foreground: 153 16% 11%;
+    --sidebar-accent: 163 45% 20%;
+    --sidebar-accent-foreground: 45 30% 96%;
+    --sidebar-border: 163 35% 21%;
+    --sidebar-ring: 43 62% 58%;
+    --sidebar-muted: 150 14% 70%;
 
-    --shadow-gold: 0 10px 40px -10px hsl(38 92% 50% / 0.4);
-    --shadow-soft: 0 4px 20px -4px hsl(25 30% 12% / 0.08);
+    /* Brand gradients — existing utility names, re-cut to the velvet/bullion palette */
+    --gradient-gold: linear-gradient(135deg, hsl(43 59% 43%), hsl(45 60% 62%) 50%, hsl(43 59% 38%));
+    --gradient-gold-soft: linear-gradient(135deg, hsl(45 60% 95%), hsl(45 55% 89%));
+    --gradient-sidebar: linear-gradient(180deg, hsl(163 49% 15%) 0%, hsl(163 51% 11%) 100%);
+    --gradient-hero: linear-gradient(135deg, hsl(163 51% 11%) 0%, hsl(163 49% 16%) 60%, hsl(160 40% 21%) 100%);
+
+    --shadow-gold: 0 8px 24px -12px hsl(43 59% 30% / 0.45);
+    --shadow-soft: 0 1px 2px hsl(153 16% 11% / 0.05), 0 6px 18px -10px hsl(153 16% 11% / 0.14);
   }
 
   .dark {
-    --background: 25 30% 6%;
-    --foreground: 40 30% 96%;
-    --card: 25 30% 10%;
-    --card-foreground: 40 30% 96%;
-    --popover: 25 30% 10%;
-    --popover-foreground: 40 30% 96%;
-    --primary: 38 92% 55%;
-    --primary-foreground: 25 40% 8%;
-    --primary-glow: 45 100% 65%;
-    --secondary: 25 25% 14%;
-    --secondary-foreground: 40 30% 96%;
-    --muted: 25 25% 14%;
-    --muted-foreground: 40 15% 65%;
-    --accent: 38 92% 55%;
-    --accent-foreground: 25 40% 8%;
-    --destructive: 0 63% 45%;
-    --destructive-foreground: 40 30% 96%;
-    --border: 25 25% 16%;
-    --input: 25 25% 16%;
-    --ring: 38 92% 55%;
-    --success: 142 76% 40%;
+    --background: 163 30% 7%;
+    --foreground: 45 25% 92%;
+    --card: 163 25% 10%;
+    --card-foreground: 45 25% 92%;
+    --popover: 163 25% 10%;
+    --popover-foreground: 45 25% 92%;
+    --primary: 43 62% 58%;
+    --primary-foreground: 153 16% 9%;
+    --primary-glow: 45 60% 62%;
+    --secondary: 163 20% 15%;
+    --secondary-foreground: 45 25% 92%;
+    --muted: 163 18% 14%;
+    --muted-foreground: 150 10% 65%;
+    --accent: 163 20% 17%;
+    --accent-foreground: 45 25% 94%;
+    --destructive: 0 60% 50%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 163 18% 18%;
+    --input: 163 18% 22%;
+    --ring: 43 62% 58%;
+    --success: 152 50% 42%;
     --success-foreground: 0 0% 100%;
-    --warning: 38 92% 55%;
-    --warning-foreground: 25 40% 8%;
-    --sidebar-background: 25 35% 5%;
-    --sidebar-foreground: 40 30% 96%;
-    --sidebar-primary: 38 92% 55%;
-    --sidebar-primary-foreground: 25 40% 8%;
-    --sidebar-accent: 38 92% 55%;
-    --sidebar-accent-foreground: 25 40% 8%;
-    --sidebar-border: 25 25% 12%;
-    --sidebar-ring: 38 92% 55%;
-    --sidebar-muted: 40 15% 55%;
+    --warning: 38 80% 52%;
+    --warning-foreground: 153 16% 9%;
+    --bullion: 43 62% 58%;
+    --bullion-pale: 43 30% 22%;
+    --sidebar-background: 163 45% 8%;
+    --sidebar-foreground: 45 25% 92%;
+    --sidebar-primary: 43 62% 58%;
+    --sidebar-primary-foreground: 153 16% 9%;
+    --sidebar-accent: 163 40% 13%;
+    --sidebar-accent-foreground: 45 25% 94%;
+    --sidebar-border: 163 30% 14%;
+    --sidebar-ring: 43 62% 58%;
+    --sidebar-muted: 150 10% 60%;
   }
 }
 
@@ -100,7 +114,10 @@
   body {
     @apply bg-background text-foreground font-sans antialiased;
   }
-  h1, h2, h3 { font-feature-settings: "ss01"; }
+  /* Page titles carry the hallmark-engraving serif; everything else stays Plex. */
+  h1 { @apply font-display tracking-tight; font-weight: 700; }
+  /* Rupee columns line up digit-for-digit. */
+  table, input[type="number"] { font-variant-numeric: tabular-nums; }
 }
 
 @layer utilities {
