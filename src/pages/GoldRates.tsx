@@ -18,6 +18,7 @@ import { tolaRateForKarat, sortRatesLatestFirst } from "@/lib/gold";
 import {
   type SarafaRate, type SarafaSource, fetchSarafaRate, getCachedSarafaRate, hasBoardRate,
   pickSarafaReading, rateTypeForTime, isSarafaAutoOn, setSarafaAutoOn, autoSyncSarafaRate,
+  getSilverPremium, setSilverFromLocalRate, localSilver,
 } from "@/lib/sarafaRate";
 
 const GoldRates = () => {
@@ -45,6 +46,34 @@ const GoldRates = () => {
   const [liveLoading, setLiveLoading] = useState(false);
   const [liveSource, setLiveSource] = useState<SarafaSource>("board");
   const [autoOn, setAutoOn] = useState(isSarafaAutoOn);
+  const [silverPct, setSilverPct] = useState(0);
+  const [localSilverInput, setLocalSilverInput] = useState("");
+  const [silverSaving, setSilverSaving] = useState(false);
+
+  useEffect(() => {
+    if (businessId) getSilverPremium(businessId).then(setSilverPct);
+  }, [businessId]);
+
+  const saveLocalSilver = async () => {
+    const v = parseFloat(localSilverInput) || 0;
+    if (!businessId || v <= 0) return;
+    setSilverSaving(true);
+    const { pct, error } = await setSilverFromLocalRate(businessId, v);
+    setSilverSaving(false);
+    if (error) {
+      toast({
+        title: "Silver rate save nahi hua",
+        description: error.includes("silver_premium_pct")
+          ? "Pehle Supabase SQL Editor mein ye chalayein: ALTER TABLE public.businesses ADD COLUMN IF NOT EXISTS silver_premium_pct NUMERIC NOT NULL DEFAULT 0;"
+          : error,
+        variant: "destructive",
+      });
+      return;
+    }
+    setSilverPct(pct ?? 0);
+    setLocalSilverInput("");
+    toast({ title: "Silver rate set", description: `Ab auto-update silver par ${pct}% lagayega.` });
+  };
 
   const loadLive = async (force = false) => {
     setLiveLoading(true);
@@ -91,7 +120,7 @@ const GoldRates = () => {
       tola_22k: String(tolaRateForKarat(live24k, 22)),
       tola_21k: String(tolaRateForKarat(live24k, 21)),
       tola_18k: String(tolaRateForKarat(live24k, 18)),
-      silver_tola: Number(live.silverTola) > 0 ? String(live.silverTola) : "",
+      silver_tola: Number(live.silverTola) > 0 ? String(localSilver(live, silverPct)) : "",
       notes: reading.note,
     });
     setOpen(true);
@@ -259,7 +288,7 @@ const GoldRates = () => {
                       { label: "22K", value: tolaRateForKarat(live24k, 22) },
                       { label: "21K", value: tolaRateForKarat(live24k, 21) },
                       { label: "18K", value: tolaRateForKarat(live24k, 18) },
-                      { label: "Silver", value: Number(live.silverTola) || 0 },
+                      { label: "Silver", value: localSilver(live, silverPct) },
                     ].map(r => (
                       <div key={r.label} className="rounded-lg border bg-amber-50/60 dark:bg-amber-950/20 p-2">
                         <div className="text-[11px] text-muted-foreground">{r.label} / Tola</div>
@@ -272,6 +301,26 @@ const GoldRates = () => {
                     {/* Attribution is SarafaRate's condition for using the feed — keep it visible. */}
                     <a href="https://sarafarate.com/" target="_blank" rel="noopener noreferrer" className="underline">Rate: SarafaRate</a>
                   </p>
+                  <div className="rounded-lg border p-2 space-y-1.5">
+                    <div className="text-xs">
+                      <span className="font-semibold">Silver (local Sarafa)</span>
+                      <span className="text-muted-foreground">
+                        {silverPct
+                          ? ` — Association silver ${formatCurrency(Number(live.silverTola) || 0)} par ${silverPct > 0 ? "+" : ""}${silverPct}% lag raha hai.`
+                          : " — abhi Association ka rate hai. Apne bazaar (Rawalpindi) ka aaj ka silver rate likh kar Set dabayein."}
+                      </span>
+                    </div>
+                    <div className="flex gap-1">
+                      <Input
+                        type="number" placeholder="Aaj ka Rawalpindi silver / tola, e.g. 5130"
+                        value={localSilverInput} onChange={e => setLocalSilverInput(e.target.value)}
+                        className="h-8"
+                      />
+                      <Button type="button" size="sm" variant="outline" onClick={saveLocalSilver} disabled={!localSilverInput || silverSaving}>
+                        {silverSaving ? "Saving…" : "Set"}
+                      </Button>
+                    </div>
+                  </div>
                   <div className="flex items-center justify-between gap-2 rounded-lg border p-2">
                     <div className="text-xs">
                       <div className="font-semibold">Auto-update {autoOn ? "ON" : "OFF"}</div>

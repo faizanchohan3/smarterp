@@ -61,7 +61,44 @@ export function rateTypeForTime(hhmm?: string | null) {
   return "evening";
 }
 
-export function sarafaRateRow(r: SarafaRate, preferred: SarafaSource = "board") {
+// ── Local silver ──
+// The feed's silver is the national association rate; the shop's own bazaar
+// (e.g. Rawalpindi Sarafa) runs a few % above it. That % lives on the
+// business row (businesses.silver_premium_pct) so every device applies the same one.
+export const localSilver = (r: SarafaRate, silverPct: number) =>
+  Number(r.silverTola) > 0 ? Math.round(Number(r.silverTola) * (1 + silverPct / 100)) : 0;
+
+export async function getSilverPremium(businessId: string): Promise<number> {
+  const { data, error } = await (supabase.from("businesses") as any)
+    .select("silver_premium_pct")
+    .eq("id", businessId)
+    .maybeSingle();
+  if (error) return 0; // column not added yet — fall back to the feed's silver
+  return Number(data?.silver_premium_pct) || 0;
+}
+
+// Calibrate from today's local board silver: store the %, and fix the silver on
+// the already-saved row for the current feed reading so it shows right away.
+export async function setSilverFromLocalRate(businessId: string, localSilverTola: number): Promise<{ pct?: number; error?: string }> {
+  const r = await fetchSarafaRate();
+  if (!(Number(r.silverTola) > 0)) return { error: "Feed has no silver rate right now" };
+  const pct = Number(((localSilverTola / Number(r.silverTola) - 1) * 100).toFixed(2));
+  const { data: updated, error } = await (supabase.from("businesses") as any)
+    .update({ silver_premium_pct: pct })
+    .eq("id", businessId)
+    .select("id");
+  if (error) return { error: error.message };
+  // RLS lets only the shop owner update the business row; others get 0 rows back.
+  if (!updated?.length) return { error: "Sirf shop owner ye rate set kar sakta hai." };
+  await (supabase.from("gold_rates" as any) as any)
+    .update({ silver_tola: localSilver(r, pct) })
+    .eq("business_id", businessId)
+    .eq("notes", pickSarafaReading(r).note);
+  window.dispatchEvent(new Event("gold-rate-updated"));
+  return { pct };
+}
+
+export function sarafaRateRow(r: SarafaRate, preferred: SarafaSource = "board", silverPct = 0) {
   const p = pickSarafaReading(r, preferred);
   return {
     rate_date: p.date,
@@ -73,7 +110,7 @@ export function sarafaRateRow(r: SarafaRate, preferred: SarafaSource = "board") 
     tola_22k: tolaRateForKarat(p.rate24k, 22),
     tola_21k: tolaRateForKarat(p.rate24k, 21),
     tola_18k: tolaRateForKarat(p.rate24k, 18),
-    silver_tola: Number(r.silverTola) || 0,
+    silver_tola: localSilver(r, silverPct),
     notes: p.note,
   };
 }
@@ -97,7 +134,7 @@ export async function autoSyncSarafaRate(businessId: string): Promise<boolean> {
   syncing = true;
   try {
     const r = await fetchSarafaRate();
-    const row = sarafaRateRow(r);
+    const row = sarafaRateRow(r, "board", await getSilverPremium(businessId));
     const { data: existing } = await (supabase.from("gold_rates" as any) as any)
       .select("id")
       .eq("business_id", businessId)
