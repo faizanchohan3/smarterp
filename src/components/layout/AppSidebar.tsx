@@ -12,6 +12,7 @@ import { useState } from "react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import goldLogo from "@/assets/gold-logo.png";
+import InstallAppButton from "./InstallAppButton";
 
 interface NavItem { label: string; icon: LucideIcon; path: string }
 
@@ -186,6 +187,7 @@ const AppSidebar = ({ onNavigate }: AppSidebarProps) => {
 
       <div className="p-3 border-t border-sidebar-border space-y-0.5">
         <p className="px-3 pb-1.5 text-xs text-sidebar-muted truncate" title={user?.email || ""}>{user?.email}</p>
+        <InstallAppButton className={cn(itemClass(false), "text-sidebar-primary hover:text-sidebar-primary")} />
         {!isAdmin && <Item item={{ label: "Settings", icon: Settings, path: "/settings" }} />}
         <button onClick={signOut} className={cn(itemClass(false), "hover:text-rose-200")}>
           <LogOut className="w-4 h-4 shrink-0" />
