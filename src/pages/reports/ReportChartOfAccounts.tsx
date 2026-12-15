@@ -1,16 +1,13 @@
 import { useState } from "react";
 import { useBusinessData } from "@/hooks/useBusinessData";
-import AppLayout from "@/components/layout/AppLayout";
-import ReportHeader from "@/components/shared/ReportHeader";
-import ReportFooter from "@/components/shared/ReportFooter";
-import StatCard from "@/components/shared/StatCard";
 import DataTable from "@/components/shared/DataTable";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatCurrency } from "@/lib/currency";
-import { Printer, Landmark, Scale, Wallet } from "lucide-react";
+import ReportLayout from "@/components/reports/ReportLayout";
+import BottomLine from "@/components/reports/BottomLine";
+import FigureStrip from "@/components/reports/FigureStrip";
+import { ReportSection, ReportEmpty } from "@/components/reports/Statement";
+import { usePeriod } from "@/components/reports/period";
 
 // Normal-balance sign convention: Assets & Expenses grow with debit;
 // Liabilities, Equity & Revenue grow with credit.
@@ -24,17 +21,11 @@ const TYPE_ORDER = ["asset", "liability", "equity", "revenue", "expense"];
 const ReportChartOfAccounts = () => {
   const { data: accounts } = useBusinessData("chart_of_accounts");
   const { data: ledgerEntries } = useBusinessData("ledger_entries");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
+  const period = usePeriod("all");
   const [selectedAccount, setSelectedAccount] = useState("all");
 
   const accountLedger = ledgerEntries.filter((e: any) => e.entry_type === "account");
-  const filtered = accountLedger.filter((e: any) => {
-    const d = new Date(e.created_at);
-    if (dateFrom && d < new Date(dateFrom)) return false;
-    if (dateTo && d > new Date(dateTo + "T23:59:59")) return false;
-    return true;
-  });
+  const filtered = accountLedger.filter((e: any) => period.contains(e.created_at));
 
   const sortedAccounts = [...accounts].sort((a: any, b: any) => String(a.code).localeCompare(String(b.code)));
   const activeAccount = accounts.find((a: any) => a.id === selectedAccount);
@@ -83,130 +74,133 @@ const ReportChartOfAccounts = () => {
   const totalDebits = filtered.reduce((s: number, e: any) => s + Number(e.debit || 0), 0);
   const totalCredits = filtered.reduce((s: number, e: any) => s + Number(e.credit || 0), 0);
 
+  const fc = formatCurrency;
+  const signed = (n: number) => (n < 0 ? `− ${fc(Math.abs(n))}` : fc(n));
+  const inBalance = Math.abs(totalDebits - totalCredits) < 1;
+  const periodText = period.label === "All time" ? "all time" : period.label;
+
+  const accountPicker = (
+    <Select value={selectedAccount} onValueChange={setSelectedAccount}>
+      <SelectTrigger className="h-9 w-full bg-card text-sm sm:w-56" aria-label="Account"><SelectValue placeholder="All accounts" /></SelectTrigger>
+      <SelectContent>
+        <SelectItem value="all">All accounts</SelectItem>
+        {sortedAccounts.map((a: any) => (
+          <SelectItem key={a.id} value={a.id}>{a.code} {a.name}</SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+
   return (
-    <AppLayout>
-      <div className="space-y-6 animate-fade-in print-receipt-only">
-        <ReportHeader title="Chart of Accounts Report" subtitle="Trial balance — account balances by type" />
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 print:hidden">
-          <div>
-            <h1 className="text-2xl font-bold">Chart of Accounts Report</h1>
-            <p className="text-sm text-muted-foreground">Balances per account (trial balance)</p>
-          </div>
-          <div className="flex flex-wrap gap-2 items-center">
-            <Select value={selectedAccount} onValueChange={setSelectedAccount}>
-              <SelectTrigger className="w-56 h-9 text-sm bg-card"><SelectValue placeholder="All Accounts" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Accounts</SelectItem>
-                {sortedAccounts.map((a: any) => (
-                  <SelectItem key={a.id} value={a.id}>{a.code} - {a.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <div className="flex gap-2 items-center bg-card border rounded-lg px-3 py-2">
-              <Input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} className="w-auto h-8 text-sm border-0 p-0 focus-visible:ring-0" />
-              <span className="text-muted-foreground text-xs">→</span>
-              <Input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} className="w-auto h-8 text-sm border-0 p-0 focus-visible:ring-0" />
-              {(dateFrom || dateTo) && (
-                <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => { setDateFrom(""); setDateTo(""); }}>Clear</Button>
-              )}
-            </div>
-            <Button variant="outline" className="gap-2" onClick={() => window.dispatchEvent(new Event("open-print-dialog"))}>
-              <Printer className="w-4 h-4" /> Print
-            </Button>
-          </div>
-        </div>
-
-        {activeAccount ? (
-          <>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <StatCard title="Total Debit" value={formatCurrency(accountTotalDebit)} icon={Wallet} />
-              <StatCard title="Total Credit" value={formatCurrency(accountTotalCredit)} icon={Wallet} />
-              <StatCard title="Balance" value={formatCurrency(Math.abs(accountBalance))} subtitle={accountBalance >= 0 ? "Normal balance" : "Negative"} icon={Scale} trend={accountBalance >= 0 ? "up" : "down"} />
-            </div>
-            <Card>
-              <CardHeader className="pb-3"><CardTitle className="text-sm">{activeAccount.code} - {activeAccount.name}</CardTitle></CardHeader>
-              <CardContent>
-                <DataTable columns={[
-                  { key: "created_at", label: "Date", render: (v: string) => new Date(v).toLocaleDateString() },
-                  { key: "description", label: "Description" },
-                  { key: "debit", label: "Debit", render: (v: number) => Number(v) > 0 ? formatCurrency(v) : "-" },
-                  { key: "credit", label: "Credit", render: (v: number) => Number(v) > 0 ? formatCurrency(v) : "-" },
-                  { key: "running_balance", label: "Balance", render: (v: number) => (
-                    <span className={v < 0 ? "text-destructive font-medium" : "text-success font-medium"}>{formatCurrency(Math.abs(v))}</span>
-                  )},
-                ]} data={accountRows} />
-              </CardContent>
-            </Card>
-          </>
-        ) : (
+    <ReportLayout
+      title="Chart of accounts"
+      description="Balance of every account for the period, or pick one account to see its full history."
+      period={period}
+      controls={accountPicker}
+      receiptOnly
+      printSubtitle={activeAccount ? `${activeAccount.code} ${activeAccount.name}, ${period.label}` : `Trial balance, ${period.label}`}
+    >
+      {activeAccount ? (
         <>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <StatCard title="Total Assets" value={formatCurrency(totalAssets)} icon={Landmark} gradient="blue" />
-          <StatCard title="Total Liabilities" value={formatCurrency(totalLiabilities)} icon={Landmark} gradient="red" />
-          <StatCard title="Total Equity" value={formatCurrency(totalEquity)} icon={Scale} gradient="purple" />
-          <StatCard title="Net Income (Rev − Exp)" value={formatCurrency(netIncome)} icon={Scale} gradient={netIncome >= 0 ? "green" : "red"} trend={netIncome >= 0 ? "up" : "down"} />
-        </div>
+          <BottomLine
+            label={`${activeAccount.code} ${activeAccount.name}, ${periodText}`}
+            value={fc(Math.abs(accountBalance))}
+            tone={accountBalance < 0 ? "loss" : "neutral"}
+            note={accountBalance < 0 ? "Running against this account's normal balance." : `${accountEntries.length} entr${accountEntries.length === 1 ? "y" : "ies"} in this period.`}
+            parts={[
+              { label: "Debits", value: fc(accountTotalDebit) },
+              { label: "Credits", value: fc(accountTotalCredit) },
+            ]}
+          />
+          <ReportSection title="Entries" aside="Newest first, with running balance">
+            <DataTable columns={[
+              { key: "created_at", label: "Date", render: (v: string) => new Date(v).toLocaleDateString() },
+              { key: "description", label: "Description" },
+              { key: "debit", label: "Debit", render: (v: number) => Number(v) > 0 ? fc(v) : <span className="text-muted-foreground">—</span> },
+              { key: "credit", label: "Credit", render: (v: number) => Number(v) > 0 ? fc(v) : <span className="text-muted-foreground">—</span> },
+              { key: "running_balance", label: "Balance", render: (v: number) => (
+                <span className={v < 0 ? "font-medium text-destructive" : "font-medium"}>{signed(v)}</span>
+              )},
+            ]} data={accountRows} />
+          </ReportSection>
+        </>
+      ) : (
+        <>
+          <BottomLine
+            label={`Net income, ${periodText}`}
+            value={signed(netIncome)}
+            tone={netIncome >= 0 ? "gain" : "loss"}
+            note={inBalance
+              ? `Debits and credits agree at ${fc(totalDebits)}. The trial balance holds.`
+              : <span className="text-destructive">Debits {fc(totalDebits)} and credits {fc(totalCredits)} differ by {fc(Math.abs(totalDebits - totalCredits))}.</span>}
+            parts={[
+              { label: "Revenue", value: fc(totalRevenue), op: "+" },
+              { label: "Expenses", value: fc(totalExpense), op: "−" },
+              { label: "Net income", value: signed(netIncome), op: "=" },
+            ]}
+          />
 
-        {TYPE_ORDER.map(type => (
-          rowsByType[type].length > 0 && (
-            <Card key={type}>
-              <CardHeader className="pb-3"><CardTitle className="text-sm">{TYPE_LABELS[type]}</CardTitle></CardHeader>
-              <CardContent>
-                <div className="border rounded-lg overflow-hidden">
+          <FigureStrip figures={[
+            { label: "Assets", value: fc(totalAssets) },
+            { label: "Liabilities", value: fc(totalLiabilities) },
+            { label: "Equity", value: fc(totalEquity) },
+          ]} />
+
+          {accountLedger.length === 0 && (
+            <ReportEmpty>
+              No account-level entries yet. They appear here once the app posts one automatically, such as a salaries-payable accrual.
+            </ReportEmpty>
+          )}
+
+          {TYPE_ORDER.map(type => (
+            rowsByType[type].length > 0 && (
+              <ReportSection key={type} title={TYPE_LABELS[type]} aside={fc(totalByType(type))}>
+                <div className="overflow-x-auto">
                   <table className="w-full text-sm">
-                    <thead><tr className="bg-muted/50">
-                      <th className="text-left p-2.5">Code</th>
-                      <th className="text-left p-2.5">Account</th>
-                      <th className="text-right p-2.5">Debit</th>
-                      <th className="text-right p-2.5">Credit</th>
-                      <th className="text-right p-2.5">Balance</th>
-                    </tr></thead>
+                    <thead>
+                      <tr className="border-b text-left text-muted-foreground">
+                        <th className="w-20 py-2 pr-3 font-medium">Code</th>
+                        <th className="py-2 pr-3 font-medium">Account</th>
+                        <th className="py-2 pl-3 text-right font-medium">Debit</th>
+                        <th className="py-2 pl-3 text-right font-medium">Credit</th>
+                        <th className="py-2 pl-3 text-right font-medium">Balance</th>
+                      </tr>
+                    </thead>
                     <tbody>
                       {rowsByType[type].map((a: any) => (
-                        <tr key={a.id} className="border-t">
-                          <td className="p-2.5 text-muted-foreground">{a.code}</td>
-                          <td className="p-2.5">{a.parent_id ? <span className="pl-3">{a.name}</span> : <strong>{a.name}</strong>}</td>
-                          <td className="p-2.5 text-right">{a.debit > 0 ? formatCurrency(a.debit) : "-"}</td>
-                          <td className="p-2.5 text-right">{a.credit > 0 ? formatCurrency(a.credit) : "-"}</td>
-                          <td className={`p-2.5 text-right font-semibold ${a.balance < 0 ? "text-destructive" : ""}`}>{formatCurrency(a.balance)}</td>
+                        <tr key={a.id} className="border-b border-dashed last:border-b-0">
+                          <td className="py-2.5 pr-3 tabular-nums text-muted-foreground">{a.code}</td>
+                          <td className="py-2.5 pr-3">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedAccount(a.id)}
+                              className={`rounded text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${a.parent_id ? "pl-4" : "font-medium"}`}
+                            >
+                              {a.name}
+                            </button>
+                          </td>
+                          <td className="py-2.5 pl-3 text-right">{a.debit > 0 ? fc(a.debit) : <span className="text-muted-foreground">—</span>}</td>
+                          <td className="py-2.5 pl-3 text-right">{a.credit > 0 ? fc(a.credit) : <span className="text-muted-foreground">—</span>}</td>
+                          <td className={`py-2.5 pl-3 text-right font-medium ${a.balance < 0 ? "text-destructive" : ""}`}>{signed(a.balance)}</td>
                         </tr>
                       ))}
                     </tbody>
                     <tfoot>
-                      <tr className="border-t-2 bg-muted/40 font-bold">
-                        <td colSpan={4} className="p-2.5 text-right">Total {TYPE_LABELS[type]}</td>
-                        <td className="p-2.5 text-right">{formatCurrency(totalByType(type))}</td>
+                      <tr className="border-t border-foreground/60 font-semibold">
+                        <td colSpan={4} className="py-2.5 pr-3">Total {TYPE_LABELS[type].toLowerCase()}</td>
+                        <td className="py-2.5 pl-3 text-right">
+                          <span className="border-b-[3px] border-double border-bullion pb-0.5">{signed(totalByType(type))}</span>
+                        </td>
                       </tr>
                     </tfoot>
                   </table>
                 </div>
-              </CardContent>
-            </Card>
-          )
-        ))}
-
-        {accountLedger.length === 0 && (
-          <Card><CardContent className="p-6 text-center text-sm text-muted-foreground">
-            Abhi tak koi account-level ledger entry nahi hui (jaise Salaries Payable accrual). Jab koi automatic accounting entry banegi, yahan dikhegi.
-          </CardContent></Card>
-        )}
-
-        <Card className="print:hidden">
-          <CardContent className="p-4 flex justify-between text-sm">
-            <span className="text-muted-foreground">Total Debits (in range)</span>
-            <span className="font-semibold">{formatCurrency(totalDebits)}</span>
-          </CardContent>
-          <CardContent className="p-4 pt-0 flex justify-between text-sm">
-            <span className="text-muted-foreground">Total Credits (in range)</span>
-            <span className="font-semibold">{formatCurrency(totalCredits)}</span>
-          </CardContent>
-        </Card>
+              </ReportSection>
+            )
+          ))}
         </>
-        )}
-
-        <ReportFooter />
-      </div>
-    </AppLayout>
+      )}
+    </ReportLayout>
   );
 };
 

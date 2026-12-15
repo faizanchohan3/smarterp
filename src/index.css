@@ -151,7 +151,8 @@
   }
 
   /* Receipt mode: hide stat cards / filter bars; keep header, table cards, footer */
-  .print-receipt-only .grid { display: none !important; }
+  .print-receipt-only .grid,
+  .print-receipt-only .figure-strip { display: none !important; }
 
   /* Card styling stripped for clean print of tables */
   .print-receipt-only [class*="rounded-lg"][class*="border"][class*="bg-card"],

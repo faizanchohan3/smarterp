@@ -1,20 +1,8 @@
 import { useBusinessData } from "@/hooks/useBusinessData";
-import AppLayout from "@/components/layout/AppLayout";
-import ReportHeader from "@/components/shared/ReportHeader";
-import ReportFooter from "@/components/shared/ReportFooter";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { formatCurrency } from "@/lib/currency";
-import { Printer, Landmark, Scale } from "lucide-react";
-
-const Line = ({ label, amount, code, bold, negative }: { label: string; amount: number; code?: string; bold?: boolean; negative?: boolean }) => (
-  <div className={`flex justify-between items-center py-2 border-b last:border-0 ${bold ? "font-bold" : ""}`}>
-    <span className={`text-sm ${bold ? "" : "text-muted-foreground"}`}>
-      {code && <span className="text-xs text-muted-foreground/60 mr-2">{code}</span>}{label}
-    </span>
-    <span className={`text-sm font-semibold ${negative ? "text-destructive" : ""}`}>{formatCurrency(amount)}</span>
-  </div>
-);
+import ReportLayout from "@/components/reports/ReportLayout";
+import BottomLine from "@/components/reports/BottomLine";
+import { ReportSection, StatementLine } from "@/components/reports/Statement";
 
 const ReportBalanceSheet = () => {
   const { data: sales } = useBusinessData("sales");
@@ -110,91 +98,74 @@ const ReportBalanceSheet = () => {
   const ownerEquity = totalAssets - totalLiabilities;
   const balanceDiff = totalAssets - (totalLiabilities + ownerEquity); // always 0 by construction
 
+  const salesReceived = sales.reduce((s: number, x: any) => s + Number(x.paid_amount || 0), 0);
+  const orderReceipts = customOrders.reduce((s: number, o: any) => o.status === "cancelled" ? s : s + Number(o.advance_amount || 0) + Number(o.paid_amount || 0), 0);
+  const repairAdvances = jobCards.reduce((s: number, j: any) => j.status === "cancelled" ? s : s + Number(j.advance_amount || 0), 0);
+  const purchasesPaid = purchases.reduce((s: number, p: any) => s + Number(p.paid_amount || 0), 0);
+  const partyPayments = payments.filter((p: any) => ["supplier_payment", "karigar_payment"].includes(p.type)).reduce((s: number, p: any) => s + Number(p.amount || 0), 0);
+  const balanced = Math.abs(balanceDiff) < 1;
+  const today = new Date().toLocaleDateString("en-PK", { day: "numeric", month: "long", year: "numeric" });
+  const fc = formatCurrency;
+  const neg = (n: number) => `− ${fc(n)}`;
+
   return (
-    <AppLayout>
-      <div className="space-y-6 animate-fade-in">
-        <ReportHeader title="Balance Sheet" subtitle={`As of ${new Date().toLocaleDateString()}`} />
+    <ReportLayout
+      title="Balance sheet"
+      description="What the shop owns, what it owes, and what is left for the owner, as of today."
+      printSubtitle={`As of ${today}`}
+    >
+      <BottomLine
+        label={`Owner equity, as of ${today}`}
+        value={fc(ownerEquity)}
+        tone={ownerEquity >= 0 ? "neutral" : "loss"}
+        parts={[
+          { label: "Total assets", value: fc(totalAssets), op: "+" },
+          { label: "Total liabilities", value: fc(totalLiabilities), op: "−" },
+          { label: "Owner equity", value: fc(ownerEquity), op: "=" },
+        ]}
+        note={balanced
+          ? "Assets equal liabilities plus equity. The books balance."
+          : <span className="text-destructive">Out of balance by {fc(balanceDiff)}. Check recent ledger entries.</span>}
+      />
 
-        <div className="flex items-center justify-between print:hidden">
-          <div>
-            <h1 className="text-2xl font-bold">Balance Sheet</h1>
-            <p className="text-sm text-muted-foreground">Assets, liabilities & equity — linked to chart of accounts</p>
-          </div>
-          <Button variant="outline" className="gap-2" onClick={() => window.dispatchEvent(new Event("open-print-dialog"))}>
-            <Printer className="w-4 h-4" /> Print
-          </Button>
-        </div>
+      <div className="grid gap-6 md:grid-cols-2 print:grid-cols-2">
+        <ReportSection title="What the shop owns">
+          <StatementLine code="1001" label="Cash in the shop account" amount={fc(Math.max(0, shopCash))} />
+          <StatementLine code="1100" label="Owed by customers" amount={fc(receivables)} />
+          {customOrderReceivable > 0 && <StatementLine code="1150" label="Owed on custom orders" amount={fc(customOrderReceivable)} />}
+          <StatementLine code="1200" label="Stock, at sale price" amount={fc(inventoryValue)} />
+          <StatementLine level="total" label="Total assets" amount={fc(totalAssets)} />
+        </ReportSection>
 
-        {/* Balance check banner */}
-        <div className="rounded-xl p-4 flex items-center justify-between bg-primary/5 border border-primary/20">
-          <div className="flex items-center gap-3">
-            <Scale className="w-7 h-7 text-primary" />
-            <div>
-              <p className="text-sm font-medium text-muted-foreground">Assets = Liabilities + Equity</p>
-              <p className="text-lg font-bold">
-                {formatCurrency(totalAssets)} = {formatCurrency(totalLiabilities)} + {formatCurrency(ownerEquity)}
-              </p>
-            </div>
-          </div>
-          <span className={`text-sm font-bold ${Math.abs(balanceDiff) < 1 ? "text-success" : "text-destructive"}`}>
-            {Math.abs(balanceDiff) < 1 ? "✓ Balanced" : `Diff: ${formatCurrency(balanceDiff)}`}
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {/* ── ASSETS ── */}
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-semibold text-success flex items-center gap-2">
-                <Landmark className="w-4 h-4" /> Assets
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-0">
-              <Line code="1001" label="Cash / Shop Account" amount={Math.max(0, shopCash)} />
-              <Line code="1100" label="Accounts Receivable (Customers)" amount={receivables} />
-              {customOrderReceivable > 0 && <Line code="1150" label="Custom Order Receivable" amount={customOrderReceivable} />}
-              <Line code="1200" label="Inventory (Stock Value)" amount={inventoryValue} />
-              <Line label="Total Assets" amount={totalAssets} bold />
-            </CardContent>
-          </Card>
-
-          {/* ── LIABILITIES + EQUITY ── */}
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-semibold text-destructive flex items-center gap-2">
-                <Landmark className="w-4 h-4" /> Liabilities & Equity
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-0">
-              <Line code="2001" label="Accounts Payable (Suppliers)" amount={Math.max(0, supplierPayable)} />
-              <Line code="2100" label="Salaries Payable (Employees)" amount={Math.max(0, salariesPayable)} />
-              <Line code="2200" label="Karigar Payable" amount={Math.max(0, karigarPayable)} />
-              {bankOverdraft > 0 && <Line code="2300" label="Cash Shortfall / Overdraft" amount={bankOverdraft} negative />}
-              <Line label="Total Liabilities" amount={totalLiabilities} bold />
-              <div className="pt-3" />
-              <Line code="3001" label="Owner Equity (Capital + Profit)" amount={ownerEquity} bold />
-              <Line code="3100" label={`Net Profit (P&L: Revenue ${formatCurrency(totalRevenue)} − Costs)`} amount={netProfit} negative={netProfit < 0} />
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Detail: how cash was computed */}
-        <Card className="print:hidden">
-          <CardHeader className="pb-2"><CardTitle className="text-sm">Shop Account (Cash) Breakdown</CardTitle></CardHeader>
-          <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-0">
-            <Line label="+ Sales payments received" amount={sales.reduce((s: number, x: any) => s + Number(x.paid_amount || 0), 0)} />
-            <Line label="+ Custom order advances & payments" amount={customOrders.reduce((s: number, o: any) => o.status === "cancelled" ? s : s + Number(o.advance_amount || 0) + Number(o.paid_amount || 0), 0)} />
-            <Line label="+ Repair advances" amount={jobCards.reduce((s: number, j: any) => j.status === "cancelled" ? s : s + Number(j.advance_amount || 0), 0)} />
-            <Line label="− Purchases paid" amount={purchases.reduce((s: number, p: any) => s + Number(p.paid_amount || 0), 0)} negative />
-            <Line label="− Supplier & karigar payments" amount={payments.filter((p: any) => ["supplier_payment", "karigar_payment"].includes(p.type)).reduce((s: number, p: any) => s + Number(p.amount || 0), 0)} negative />
-            <Line label="− Expenses (incl. salaries)" amount={totalExpenses} negative />
-            <Line label="= Shop Account Balance" amount={shopCash} bold negative={shopCash < 0} />
-          </CardContent>
-        </Card>
-
-        <ReportFooter />
+        <ReportSection title="What the shop owes">
+          <StatementLine code="2001" label="Owed to suppliers" amount={fc(Math.max(0, supplierPayable))} />
+          <StatementLine code="2100" label="Salaries due to staff" amount={fc(Math.max(0, salariesPayable))} />
+          <StatementLine code="2200" label="Owed to karigars" amount={fc(Math.max(0, karigarPayable))} />
+          {bankOverdraft > 0 && <StatementLine code="2300" label="Cash shortfall" amount={fc(bankOverdraft)} tone="owed" />}
+          <StatementLine level="subtotal" label="Total liabilities" amount={fc(totalLiabilities)} />
+          <div className="h-4" />
+          <StatementLine code="3100" label="Net profit to date" amount={fc(netProfit)} note={`Revenue ${fc(totalRevenue)} less purchases and expenses`} tone={netProfit < 0 ? "loss" : "neutral"} />
+          <StatementLine level="total" code="3001" label="Owner equity" amount={fc(ownerEquity)} tone={ownerEquity < 0 ? "loss" : "neutral"} />
+        </ReportSection>
       </div>
-    </AppLayout>
+
+      <ReportSection title="How the shop account balance is worked out" className="print:hidden">
+        <div className="grid gap-x-10 md:grid-cols-2">
+          <div>
+            <StatementLine label="Sale payments received" amount={fc(salesReceived)} />
+            <StatementLine label="Custom order advances and payments" amount={fc(orderReceipts)} />
+            <StatementLine label="Repair advances" amount={fc(repairAdvances)} />
+            <StatementLine label="Resales of purchased items" amount={fc(resaleRevenue)} />
+          </div>
+          <div>
+            <StatementLine label="Purchases paid" amount={neg(purchasesPaid)} />
+            <StatementLine label="Supplier and karigar payments" amount={neg(partyPayments)} />
+            <StatementLine label="Expenses, including salaries" amount={neg(totalExpenses)} />
+          </div>
+        </div>
+        <StatementLine level="total" label="Shop account balance" amount={fc(shopCash)} tone={shopCash < 0 ? "loss" : "neutral"} />
+      </ReportSection>
+    </ReportLayout>
   );
 };
 

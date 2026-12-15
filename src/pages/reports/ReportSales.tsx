@@ -2,15 +2,14 @@ import { useState, useEffect } from "react";
 import { useBusinessData } from "@/hooks/useBusinessData";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
-import AppLayout from "@/components/layout/AppLayout";
 import DataTable from "@/components/shared/DataTable";
 import StatusBadge from "@/components/shared/StatusBadge";
-import StatCard from "@/components/shared/StatCard";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import { formatCurrency } from "@/lib/currency";
-import { Printer, ShoppingCart, Wallet, ArrowDownCircle, FileText } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import ReportLayout from "@/components/reports/ReportLayout";
+import BottomLine from "@/components/reports/BottomLine";
+import { ReportSection } from "@/components/reports/Statement";
+import { usePeriod } from "@/components/reports/period";
 
 const ReportSales = () => {
   const { data: sales } = useBusinessData("sales");
@@ -18,8 +17,8 @@ const ReportSales = () => {
   const { data: products } = useBusinessData("products");
   const { data: rates } = useBusinessData("gold_rates");
   const { shopName, ownerName, shopLogo, shopAddress, shopPhone, businessId } = useAuth();
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
+  const period = usePeriod("all");
+  const navigate = useNavigate();
   const [itemsBySale, setItemsBySale] = useState<Record<string, any[]>>({});
 
   useEffect(() => {
@@ -32,12 +31,7 @@ const ReportSales = () => {
     })();
   }, [businessId]);
 
-  const filtered = sales.filter((item: any) => {
-    const date = new Date(item.created_at);
-    if (dateFrom && date < new Date(dateFrom)) return false;
-    if (dateTo && date > new Date(dateTo + "T23:59:59")) return false;
-    return true;
-  });
+  const filtered = sales.filter((item: any) => period.contains(item.created_at));
 
   const totalAmount = filtered.reduce((s: number, x: any) => s + Number(x.final_amount || 0), 0);
   const totalPaid = filtered.reduce((s: number, x: any) => s + Number(x.paid_amount || 0), 0);
@@ -73,64 +67,61 @@ const ReportSales = () => {
   const grandTotalWeight = rows.reduce((s, r) => s + r.totalWg, 0);
   const grandTotalMakingG = rows.reduce((s, r) => s + r.totalMakingG, 0);
 
+  const unpaidCount = filtered.filter((s: any) => Number(s.final_amount) - Number(s.paid_amount) > 0).length;
+
   return (
-    <AppLayout>
-      <div className="space-y-6 animate-fade-in">
+    <ReportLayout
+      title="Sales"
+      description="Every invoice with its gold weight, making, and what the customer still owes."
+      period={period}
+      printLetterhead={false}
+    >
         {/* ==================== ON-SCREEN VIEW ==================== */}
         <div className="print:hidden space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div>
-              <h1 className="text-2xl font-bold">Sales Report</h1>
-              <p className="text-sm text-muted-foreground">All sales transactions</p>
-            </div>
-            <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
-              <div className="flex gap-2 items-center bg-card border rounded-lg px-3 py-1.5">
-                <Input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} className="w-auto h-8 text-sm border-0 p-0 focus-visible:ring-0" />
-                <span className="text-muted-foreground text-xs">→</span>
-                <Input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} className="w-auto h-8 text-sm border-0 p-0 focus-visible:ring-0" />
-              </div>
-              <Button variant="outline" className="gap-2" onClick={() => window.dispatchEvent(new Event("open-print-dialog"))}>
-                <Printer className="w-4 h-4" /> Print
-              </Button>
-            </div>
-          </div>
+          <BottomLine
+            label={`Sold, ${period.label === "All time" ? "all time" : period.label}`}
+            value={formatCurrency(totalAmount)}
+            note={`${filtered.length} invoice${filtered.length === 1 ? "" : "s"}, ${grandTotalWeight.toFixed(3)} g of gold (${(grandTotalWeight / 11.664).toFixed(2)} tola) with ${grandTotalMakingG.toFixed(3)} g making.`}
+            parts={[
+              { label: "Received", value: formatCurrency(totalPaid), op: "+" },
+              { label: `Still owed on ${unpaidCount} invoice${unpaidCount === 1 ? "" : "s"}`, value: formatCurrency(totalRemaining), op: "+" },
+              { label: "Total sold", value: formatCurrency(totalAmount), op: "=" },
+            ]}
+          />
 
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <StatCard title="Total Sales" value={formatCurrency(totalAmount)} subtitle={`${filtered.length} invoices`} icon={ShoppingCart} gradient="blue" />
-            <StatCard title="Received" value={formatCurrency(totalPaid)} icon={Wallet} gradient="green" />
-            <StatCard title="Remaining" value={formatCurrency(totalRemaining)} icon={ArrowDownCircle} gradient="amber" />
-            <StatCard title="Invoices" value={String(filtered.length)} icon={FileText} gradient="purple" />
-          </div>
-
-          <Card>
-            <CardHeader className="pb-3"><CardTitle className="text-sm">Sales</CardTitle></CardHeader>
-            <CardContent>
+          <ReportSection title="Invoices" aside={`${filtered.length} invoices`}>
               <DataTable columns={[
-                { key: "invoice_number", label: "Invoice" },
+                { key: "invoice_number", label: "Invoice", render: (v: string, row: any) => (
+                  <button
+                    type="button"
+                    className="rounded font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-bullion"
+                    onClick={() => navigate(`/sales/${row.id}`)}
+                  >
+                    {v}
+                  </button>
+                )},
                 { key: "customer_id", label: "Customer", render: (v: string) => customers.find((c: any) => c.id === v)?.name || "Walk-in" },
                 { key: "id", label: "Weight (g)", render: (_: any, row: any) => {
-                  const its = itemsBySale[row.id] || [];
-                  const total = its.reduce((s: number, it: any) => {
-                    const wg = it.weight_unit === "ratti" ? Number(it.weight) / 8 : Number(it.weight);
-                    return s + wg;
-                  }, 0);
-                  return total > 0 ? <span className="font-medium">{total.toFixed(3)}</span> : <span className="text-muted-foreground">—</span>;
+                  const total = rows.find(r => r.sale.id === row.id)?.totalWg || 0;
+                  return total > 0 ? total.toFixed(3) : <span className="text-muted-foreground">—</span>;
                 }},
                 { key: "id", label: "Making (g)", render: (_: any, row: any) => {
                   const totalG = rows.find(r => r.sale.id === row.id)?.totalMakingG || 0;
-                  return totalG > 0 ? <span className="font-medium">{totalG.toFixed(3)}</span> : <span className="text-muted-foreground">—</span>;
+                  return totalG > 0 ? totalG.toFixed(3) : <span className="text-muted-foreground">—</span>;
                 }},
                 { key: "final_amount", label: "Amount", render: (v: number) => formatCurrency(v) },
                 { key: "paid_amount", label: "Paid", render: (v: number) => formatCurrency(v) },
-                { key: "id", label: "Remaining", render: (_: any, row: any) => {
+                { key: "id", label: "Still owed", render: (_: any, row: any) => {
                   const rem = Number(row.final_amount) - Number(row.paid_amount);
-                  return <span className={rem > 0 ? "text-destructive" : "text-success"}>{formatCurrency(rem)}</span>;
+                  return <span className={rem > 0 ? "font-medium text-destructive" : "text-muted-foreground"}>{rem > 0 ? formatCurrency(rem) : "Paid"}</span>;
                 }},
                 { key: "payment_status", label: "Status", render: (_: string, row: any) => <StatusBadge status={getStatus(Number(row.paid_amount), Number(row.final_amount))} /> },
                 { key: "created_at", label: "Date", render: (v: string) => new Date(v).toLocaleDateString() },
-              ]} data={filtered} />
-            </CardContent>
-          </Card>
+              ]} data={filtered} totals={{
+                final_amount: formatCurrency(totalAmount),
+                paid_amount: formatCurrency(totalPaid),
+              }} />
+          </ReportSection>
         </div>
 
         {/* ==================== PRINT-ONLY (YAQOOB-STYLE TEMPLATE) ==================== */}
@@ -180,7 +171,7 @@ const ReportSales = () => {
 
             {/* Date / Gold Rate strip */}
             <div className="grid grid-cols-2 px-4 py-2 text-sm" style={{ background: "#fdecea", borderTop: "1px solid #c0392b" }}>
-              <div><strong style={{ color: "#c0392b" }}>Date:</strong> {new Date().toLocaleDateString("en-PK", { year: "numeric", month: "long", day: "numeric" })} {dateFrom && `(From: ${dateFrom})`} {dateTo && `(To: ${dateTo})`}</div>
+              <div><strong style={{ color: "#c0392b" }}>Date:</strong> {new Date().toLocaleDateString("en-PK", { year: "numeric", month: "long", day: "numeric" })} {period.key !== "all" && `(${period.label})`}</div>
               <div className="text-right">
                 <strong style={{ color: "#c0392b" }}>Gold Rate / Tola:</strong>{" "}
                 {latestRate ? `24K ${formatCurrency(latestRate.tola_24k)} • 22K ${formatCurrency(latestRate.tola_22k)}` : "—"}
@@ -299,8 +290,7 @@ const ReportSales = () => {
             Rates fluctuate as per market • Promised delivery dates are subject to availability • All disputes within shop jurisdiction
           </div>
         </div>
-      </div>
-    </AppLayout>
+    </ReportLayout>
   );
 };
 

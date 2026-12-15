@@ -1,45 +1,45 @@
+import { useNavigate } from "react-router-dom";
 import { useBusinessData } from "@/hooks/useBusinessData";
-import AppLayout from "@/components/layout/AppLayout";
 import DataTable from "@/components/shared/DataTable";
-import ReportHeader from "@/components/shared/ReportHeader";
-import ReportFooter from "@/components/shared/ReportFooter";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Printer } from "lucide-react";
+import { formatNumber } from "@/lib/currency";
+import ReportLayout from "@/components/reports/ReportLayout";
+import BottomLine from "@/components/reports/BottomLine";
+import { ReportSection } from "@/components/reports/Statement";
+import { usePeriod } from "@/components/reports/period";
 
 const ReportCustomers = () => {
+  const navigate = useNavigate();
   const { data: customers } = useBusinessData("customers");
+  const thisMonth = usePeriod("this-month");
+  const joined = customers.filter((c: any) => thisMonth.contains(c.created_at)).length;
 
   return (
-    <AppLayout>
-      <div className="space-y-6 animate-fade-in print-receipt-only">
-        <ReportHeader title="Customers Report" />
-        <div className="flex items-center justify-between print:hidden">
-          <div>
-            <h1 className="text-2xl font-bold">Customers Report</h1>
-            <p className="text-sm text-muted-foreground">All registered customers</p>
-          </div>
-          <Button variant="outline" className="gap-2" onClick={() => window.dispatchEvent(new Event("open-print-dialog"))}>
-            <Printer className="w-4 h-4" /> Print
-          </Button>
-        </div>
-        <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm">Customers</CardTitle></CardHeader>
-          <CardContent>
-            <DataTable columns={[
-              { key: "name", label: "Name" },
-              { key: "phone", label: "Phone" },
-              { key: "alt_phone", label: "Alt Phone" },
-              { key: "reference", label: "Reference" },
-              { key: "reference_phone", label: "Ref. Phone" },
-              { key: "address", label: "Address" },
-              { key: "created_at", label: "Since", render: (v: string) => new Date(v).toLocaleDateString() },
-            ]} data={customers} />
-          </CardContent>
-        </Card>
-        <ReportFooter />
-      </div>
-    </AppLayout>
+    <ReportLayout title="Customers" description="Everyone you have sold to, with their contact and reference details." receiptOnly printSubtitle={`${customers.length} customers`}>
+      <BottomLine
+        label="Customers on your books"
+        value={formatNumber(customers.length)}
+        note={joined > 0 ? `${joined} added this month.` : "None added this month."}
+      />
+      <ReportSection title="Directory" aside={`${customers.length} customers`}>
+        <DataTable columns={[
+          { key: "name", label: "Name", render: (v: string, row: any) => (
+            <button
+              type="button"
+              className="rounded text-left font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-bullion"
+              onClick={() => navigate(`/customers/${row.id}`)}
+            >
+              {v}
+            </button>
+          )},
+          { key: "phone", label: "Phone" },
+          { key: "alt_phone", label: "Other phone" },
+          { key: "reference", label: "Reference" },
+          { key: "reference_phone", label: "Reference phone" },
+          { key: "address", label: "Address" },
+          { key: "created_at", label: "Customer since", render: (v: string) => new Date(v).toLocaleDateString() },
+        ]} data={customers} />
+      </ReportSection>
+    </ReportLayout>
   );
 };
 

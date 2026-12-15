@@ -4,16 +4,14 @@ import { useBusinessData } from "@/hooks/useBusinessData";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
-import AppLayout from "@/components/layout/AppLayout";
 import DataTable from "@/components/shared/DataTable";
-import StatCard from "@/components/shared/StatCard";
-import ReportHeader from "@/components/shared/ReportHeader";
-import ReportFooter from "@/components/shared/ReportFooter";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { formatCurrency } from "@/lib/currency";
-import { ArrowUpCircle, Receipt, Wallet, Printer, Coins, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
+import ReportLayout from "@/components/reports/ReportLayout";
+import BottomLine from "@/components/reports/BottomLine";
+import { ReportSection } from "@/components/reports/Statement";
 import { TOLA_TO_GRAM, getLatestRate } from "@/lib/gold";
 
 const ReportPayables = () => {
@@ -91,100 +89,96 @@ const ReportPayables = () => {
     fetchPurchases();
   };
 
-  return (
-    <AppLayout>
-      <div className="space-y-6 animate-fade-in print-receipt-only">
-        <ReportHeader title="Payables Report" subtitle="What we owe suppliers" />
-        <div className="flex items-center justify-between print:hidden">
-          <div>
-            <h1 className="text-2xl font-bold">Payables</h1>
-            <p className="text-sm text-muted-foreground">Amounts you owe to suppliers — cash + gold (drop-ship), gold valued at today's rate</p>
-          </div>
-          <Button variant="outline" className="gap-2" onClick={() => window.dispatchEvent(new Event("open-print-dialog"))}>
-            <Printer className="w-4 h-4" /> Print
-          </Button>
-        </div>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <StatCard title="Total Payable" value={formatCurrency(totalPayable)} icon={ArrowUpCircle} trend="down" />
-          <StatCard title="Cash Owed (Purchases)" value={formatCurrency(totalCashRemaining)} icon={Receipt} />
-          <StatCard title="Gold Owed" value={`${totalGoldOwed.toFixed(3)} g`} icon={Coins} gradient="amber" />
-          <StatCard title="Gold Payable (today's rate)" value={formatCurrency(totalGoldPayable)} icon={Wallet} gradient="amber" />
-        </div>
-        <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm">Supplier Payables</CardTitle></CardHeader>
-          <CardContent>
-            <DataTable columns={[
-              { key: "name", label: "Supplier", render: (v, row) => (
-                <button
-                  type="button"
-                  className="text-primary hover:underline underline-offset-2 font-medium text-left"
-                  onClick={() => navigate(`/ledger?tab=supplier&id=${row.id}`)}
-                >
-                  {v} ↗
-                </button>
-              )},
-              { key: "phone", label: "Phone" },
-              { key: "remaining", label: "Cash Owed", render: (v: number, row: any) => (
-                v > 0 ? (
-                  <button type="button" className="text-primary hover:underline underline-offset-2" onClick={() => setViewSupplier(row)}>
-                    {formatCurrency(v)}
-                  </button>
-                ) : formatCurrency(v)
-              )},
-              { key: "gold_owed", label: "Gold Owed (g)", render: (v: number) => v > 0 ? v.toFixed(3) : "-" },
-              { key: "gold_payable", label: "Gold Payable (today)", render: (v: number) => v > 0 ? formatCurrency(v) : "-" },
-              { key: "grand_total", label: "Total Owed", render: (v: number) => (
-                <span className={v > 0 ? "text-destructive font-semibold" : "text-success font-semibold"}>{formatCurrency(v)}</span>
-              )},
-            ]} data={supplierPayables} totals={{
-              remaining: formatCurrency(totalCashRemaining),
-              gold_owed: `${totalGoldOwed.toFixed(3)} g`,
-              gold_payable: formatCurrency(totalGoldPayable),
-              grand_total: formatCurrency(totalPayable),
-            }} />
-            {!latestRate && totalGoldOwed > 0 && (
-              <p className="text-xs text-muted-foreground mt-2">Gold rate set nahi hai — Gold Payable (PKR) 0 dikh raha hai. Gold Rates page se aaj ka rate daalo.</p>
-            )}
-          </CardContent>
-        </Card>
-        <ReportFooter />
+  const gramsFmt = (g: number) => `${g.toFixed(3)} g`;
 
-        {/* Raw purchase rows behind a supplier's Cash Owed figure — screen only */}
-        <Dialog open={!!viewSupplier} onOpenChange={(o) => !o && setViewSupplier(null)}>
-          <DialogContent className="max-w-lg print:hidden">
-            <DialogHeader><DialogTitle>Purchases — {viewSupplier?.name}</DialogTitle></DialogHeader>
-            {viewSupplier && (
-              <div className="border rounded-lg overflow-hidden">
-                <table className="w-full text-sm">
-                  <thead><tr className="bg-muted/50">
-                    <th className="text-left p-2.5">Invoice</th>
-                    <th className="text-left p-2.5">Date</th>
-                    <th className="text-right p-2.5">Total</th>
-                    <th className="text-right p-2.5">Paid</th>
-                    <th className="p-2.5"></th>
-                  </tr></thead>
-                  <tbody>
-                    {purchasesForSupplier(viewSupplier.id).map((p: any) => (
-                      <tr key={p.id} className="border-t">
-                        <td className="p-2.5 font-medium">{p.invoice_number}</td>
-                        <td className="p-2.5">{new Date(p.created_at).toLocaleDateString()}</td>
-                        <td className="p-2.5 text-right">{formatCurrency(p.total_amount)}</td>
-                        <td className="p-2.5 text-right">{formatCurrency(p.paid_amount)}</td>
-                        <td className="p-2.5 text-right">
-                          <Button variant="ghost" size="icon" onClick={() => deletePurchase(p)}>
-                            <Trash2 className="w-4 h-4 text-destructive" />
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </DialogContent>
-        </Dialog>
-      </div>
-    </AppLayout>
+  return (
+    <ReportLayout
+      title="Payables"
+      description="What you still owe suppliers: unpaid bills in cash, plus drop-ship gold valued at today's 24K rate."
+      receiptOnly
+      printSubtitle={`As of ${new Date().toLocaleDateString("en-PK", { day: "numeric", month: "long", year: "numeric" })}`}
+    >
+      <BottomLine
+        label="You owe suppliers"
+        value={formatCurrency(totalPayable)}
+        tone={totalPayable > 0 ? "owed" : "neutral"}
+        note={totalGoldOwed > 0 && !latestRate
+          ? <span className="text-destructive">No gold rate is set, so gold owed is counted as Rs 0. Add today's rate on the Gold rates page.</span>
+          : `${supplierPayables.filter(s => s.grand_total > 0).length} supplier${supplierPayables.filter(s => s.grand_total > 0).length === 1 ? "" : "s"} with a balance.`}
+        parts={[
+          { label: "Unpaid bills", value: formatCurrency(totalCashRemaining), op: "+" },
+          { label: `Gold owed, ${gramsFmt(totalGoldOwed)}`, value: formatCurrency(totalGoldPayable), op: "+" },
+          { label: "Total owed", value: formatCurrency(totalPayable), op: "=" },
+        ]}
+      />
+
+      <ReportSection title="By supplier" aside={`${supplierPayables.length} suppliers`}>
+        <DataTable columns={[
+          { key: "name", label: "Supplier", render: (v, row) => (
+            <button
+              type="button"
+              className="rounded text-left font-medium text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-bullion"
+              onClick={() => navigate(`/ledger?tab=supplier&id=${row.id}`)}
+            >
+              {v}
+            </button>
+          )},
+          { key: "phone", label: "Phone" },
+          { key: "remaining", label: "Unpaid bills", render: (v: number, row: any) => (
+            v > 0 ? (
+              <button type="button" className="rounded underline decoration-dotted underline-offset-4 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => setViewSupplier(row)}>
+                {formatCurrency(v)}
+              </button>
+            ) : <span className="text-muted-foreground">—</span>
+          )},
+          { key: "gold_owed", label: "Gold owed", render: (v: number) => v > 0 ? gramsFmt(v) : <span className="text-muted-foreground">—</span> },
+          { key: "gold_payable", label: "Gold at today's rate", render: (v: number) => v > 0 ? formatCurrency(v) : <span className="text-muted-foreground">—</span> },
+          { key: "grand_total", label: "Total owed", render: (v: number) => (
+            <span className={v > 0 ? "font-semibold text-destructive" : "text-muted-foreground"}>{v > 0 ? formatCurrency(v) : "Settled"}</span>
+          )},
+        ]} data={supplierPayables} totals={{
+          remaining: formatCurrency(totalCashRemaining),
+          gold_owed: gramsFmt(totalGoldOwed),
+          gold_payable: formatCurrency(totalGoldPayable),
+          grand_total: formatCurrency(totalPayable),
+        }} />
+      </ReportSection>
+
+      {/* Raw purchase rows behind a supplier's unpaid-bills figure — screen only */}
+      <Dialog open={!!viewSupplier} onOpenChange={(o) => !o && setViewSupplier(null)}>
+        <DialogContent className="max-w-lg print:hidden">
+          <DialogHeader><DialogTitle>Bills from {viewSupplier?.name}</DialogTitle></DialogHeader>
+          {viewSupplier && (
+            <div className="overflow-hidden rounded-lg border">
+              <table className="w-full text-sm">
+                <thead><tr className="bg-muted/50">
+                  <th className="p-2.5 text-left font-medium">Bill</th>
+                  <th className="p-2.5 text-left font-medium">Date</th>
+                  <th className="p-2.5 text-right font-medium">Total</th>
+                  <th className="p-2.5 text-right font-medium">Paid</th>
+                  <th className="p-2.5"><span className="sr-only">Actions</span></th>
+                </tr></thead>
+                <tbody>
+                  {purchasesForSupplier(viewSupplier.id).map((p: any) => (
+                    <tr key={p.id} className="border-t">
+                      <td className="p-2.5 font-medium">{p.invoice_number}</td>
+                      <td className="p-2.5">{new Date(p.created_at).toLocaleDateString()}</td>
+                      <td className="p-2.5 text-right">{formatCurrency(p.total_amount)}</td>
+                      <td className="p-2.5 text-right">{formatCurrency(p.paid_amount)}</td>
+                      <td className="p-2.5 text-right">
+                        <Button variant="ghost" size="icon" aria-label={`Delete bill ${p.invoice_number}`} onClick={() => deletePurchase(p)}>
+                          <Trash2 className="h-4 w-4 text-destructive" />
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </ReportLayout>
   );
 };
 

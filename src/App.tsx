@@ -27,6 +27,7 @@ import Payments from "./pages/Payments";
 import GoldPurityTest from "./pages/GoldPurityTest";
 import GoldRates from "./pages/GoldRates";
 import GoldRateReport from "./pages/GoldRateReport";
+import ReportsHome from "./pages/reports/ReportsHome";
 import ReportProfitLoss from "./pages/reports/ReportProfitLoss";
 import ReportBalanceSheet from "./pages/reports/ReportBalanceSheet";
 import ReportGoldProfit from "./pages/reports/ReportGoldProfit";
@@ -114,7 +115,7 @@ const AppRoutes = () => {
       <Route path="/gold-purity-test" element={<GoldPurityTest />} />
       <Route path="/gold-rates" element={<GoldRates />} />
       <Route path="/gold-rate-report" element={<GoldRateReport />} />
-      <Route path="/reports" element={<Navigate to="/reports/profit-loss" replace />} />
+      <Route path="/reports" element={<ReportsHome />} />
       <Route path="/reports/profit-loss" element={<ReportProfitLoss />} />
       <Route path="/reports/balance-sheet" element={<ReportBalanceSheet />} />
       <Route path="/reports/gold-profit" element={<ReportGoldProfit />} />
