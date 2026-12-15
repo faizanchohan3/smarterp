@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { apiUrl } from "@/lib/platform";
 
 // Calls the /api/admin-action serverless function, which uses the
 // service role key server-side (never exposed to the browser) after
@@ -7,7 +8,7 @@ async function callAdminAction(body: Record<string, any>): Promise<{ error?: str
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) return { error: "Not logged in" };
 
-  const res = await fetch("/api/admin-action", {
+  const res = await fetch(apiUrl("/api/admin-action"), {
     method: "POST",
     headers: {
       "Content-Type": "application/json",

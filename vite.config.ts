@@ -7,7 +7,10 @@ import { VitePWA } from "vite-plugin-pwa";
 // Installable app (PWA): home-screen icon, full-screen window, app shell
 // cached for fast start. Business data always comes live from Supabase —
 // never cached — so rates, stock and ledgers are never stale.
-const pwa = VitePWA({
+// `vite build --mode mobile` is the Android app build (Capacitor): its files
+// ship inside the APK, so it gets no service worker.
+const pwa = (mode: string) => VitePWA({
+  disable: mode === "mobile",
   registerType: "autoUpdate",
   includeAssets: ["apple-touch-icon.png", "favicon.ico"],
   manifest: {
@@ -59,7 +62,7 @@ export default defineConfig(({ mode }) => ({
       overlay: false,
     },
   },
-  plugins: [react(), mode === "development" && componentTagger(), pwa].filter(Boolean),
+  plugins: [react(), mode === "development" && componentTagger(), pwa(mode)].filter(Boolean),
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

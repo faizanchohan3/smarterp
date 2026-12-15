@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { siteOrigin } from "@/lib/platform";
 
 // Detect Supabase/PostgREST "JWT expired" errors specifically, as opposed
 // to a genuine query error — shared across the app so every data hook can
@@ -219,7 +220,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const resetPassword = async (email: string) => {
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/reset-password`,
+      // The emailed link must open the website, even when sent from the Android app.
+      redirectTo: `${siteOrigin()}/reset-password`,
     });
     if (error) throw error;
   };

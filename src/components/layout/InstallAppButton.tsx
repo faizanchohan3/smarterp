@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { isNativeApp } from "@/lib/platform";
 
 // Chrome/Edge/Android fire `beforeinstallprompt` when the app can be installed;
 // we hold on to it and show our own button. iPhone Safari has no such event,
@@ -35,7 +36,7 @@ const InstallAppButton = ({ className = "" }: { className?: string }) => {
     return () => { listeners.delete(l); };
   }, []);
 
-  if (isStandalone()) return null;
+  if (isNativeApp || isStandalone()) return null;
   if (!deferred && !isIOS()) return null;
 
   const install = async () => {

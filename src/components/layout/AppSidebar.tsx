@@ -61,6 +61,7 @@ const serviceMenuItems: NavItem[] = [
 ];
 
 const reportMenuItems: NavItem[] = [
+  { label: "All reports", icon: LayoutDashboard, path: "/reports" },
   { label: "Profit & loss", icon: TrendingUp, path: "/reports/profit-loss" },
   { label: "Balance sheet", icon: FileSpreadsheet, path: "/reports/balance-sheet" },
   { label: "Gold profit", icon: Coins, path: "/reports/gold-profit" },
@@ -139,7 +140,7 @@ const AppSidebar = ({ onNavigate }: AppSidebarProps) => {
   const subtitle = isAdmin ? "Super admin" : (ownerName || "Jewellery shop");
 
   return (
-    <aside className="w-64 h-full bg-gradient-sidebar text-sidebar-foreground flex flex-col border-r border-sidebar-border print:hidden">
+    <aside className="w-64 h-full bg-gradient-sidebar text-sidebar-foreground flex flex-col border-r border-sidebar-border print:hidden pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       <div className="px-4 pt-5 pb-4">
         <div className="flex items-center gap-3">
           {shopLogo && !isAdmin ? (

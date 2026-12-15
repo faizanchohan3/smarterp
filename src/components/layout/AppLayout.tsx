@@ -60,7 +60,7 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => {
 
         <GoldRateBar />
         <PrintOptionsDialog />
-        <main className="flex-1 overflow-auto">
+        <main className="flex-1 overflow-auto pb-[env(safe-area-inset-bottom)]">
           <div className="p-3 sm:p-5 md:p-6 max-w-7xl mx-auto w-full">
             {children}
           </div>

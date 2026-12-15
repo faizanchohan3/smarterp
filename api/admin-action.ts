@@ -8,7 +8,23 @@ import { createClient } from '@supabase/supabase-js';
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL as string;
 const SERVICE_ROLE_KEY = process.env.SUPABASE_SECRET_KEY as string;
 
+// The Android app (Capacitor) serves its pages from https://localhost, so its
+// calls here are cross-origin. Allow only that app origin; the website itself
+// is same-origin and needs no CORS. Auth is still the Bearer token check below.
+const APP_ORIGINS = ['https://localhost', 'capacitor://localhost'];
+
 export default async function handler(req: any, res: any) {
+  const origin = req.headers.origin;
+  if (origin && APP_ORIGINS.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  }
+  if (req.method === 'OPTIONS') {
+    return res.status(204).end();
+  }
+
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
