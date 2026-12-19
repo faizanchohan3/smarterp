@@ -824,6 +824,13 @@ const Sales = () => {
           data={salesWithStatus}
           onRowClick={(row) => navigate(`/sales/${row.id}`)}
           onDelete={deleteSale}
+          rowClassName={(row) =>
+            row.computed_status === "unpaid"
+              ? "bg-red-50 hover:bg-red-100/70 dark:bg-red-950/25 dark:hover:bg-red-950/40 shadow-[inset_3px_0_0_rgb(239_68_68)]"
+              : row.computed_status === "partial"
+                ? "bg-amber-50 hover:bg-amber-100/70 dark:bg-amber-950/25 dark:hover:bg-amber-950/40 shadow-[inset_3px_0_0_rgb(245_158_11)]"
+                : ""
+          }
         />
       </div>
     </AppLayout>
