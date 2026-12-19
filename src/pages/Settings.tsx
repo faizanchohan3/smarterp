@@ -3,6 +3,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import AppLayout from "@/components/layout/AppLayout";
 import ImageUpload from "@/components/shared/ImageUpload";
+import StaffManager from "@/components/settings/StaffManager";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,7 +13,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Save, Store, User, Phone, MapPin, Image, CheckCircle2, Loader2, Lock, Eye, EyeOff } from "lucide-react";
 
 const Settings = () => {
-  const { businessId, user, refreshBusiness } = useAuth();
+  const { businessId, user, refreshBusiness, role } = useAuth();
   const { toast } = useToast();
 
   // --- Change password (self-service for the signed-in user) ---
@@ -408,6 +409,9 @@ const Settings = () => {
               : <><Save className="w-4 h-4" /> Save Settings</>
           }
         </Button>
+
+        {/* Saves itself; separate from the shop settings above. */}
+        {role === "business_admin" && <StaffManager />}
       </div>
     </AppLayout>
   );
