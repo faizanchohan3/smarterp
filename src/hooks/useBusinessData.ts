@@ -4,6 +4,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { isJwtExpired } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { voidedSaleIds } from "@/lib/voidSale";
+import { askDeleteReason, deleteWithReason } from "@/lib/audit";
 
 type TableName = "customers" | "suppliers" | "employees" | "categories" | "products" | "sales" | "purchases" | "expenses" | "payments" | "ledger_entries" | "salaries" | "sale_items" | "purchase_items" | "gold_rates" | "chart_of_accounts" | "karigars" | "job_cards" | "custom_orders" | "customer_ledger" | "employee_ledger" | "karigar_ledger";
 
@@ -84,8 +85,12 @@ export function useBusinessData(table: TableName, options: { includeVoided?: boo
     return true;
   };
 
-  const remove = async (id: string) => {
-    const { error } = await withJwtRetry(() => (supabase.from(table) as any).delete().eq("id", id));
+  // Every delete asks why; the reason goes to the owner's Audit log along
+  // with who deleted what. Cancelling the prompt cancels the delete.
+  const remove = async (id: string, reason?: string) => {
+    const why = reason ?? askDeleteReason();
+    if (!why) return false;
+    const { error } = await withJwtRetry(() => deleteWithReason(table, id, why) as any);
     if (error) {
       if (!isJwtExpired(error)) toast({ title: "Error", description: error.message, variant: "destructive" });
       return false;

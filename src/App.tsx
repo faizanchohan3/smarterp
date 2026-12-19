@@ -45,6 +45,7 @@ import ReportChartOfAccounts from "./pages/reports/ReportChartOfAccounts";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import AdminShopsEnhanced from "./pages/admin/AdminShopsEnhanced";
 import AdminUsersEnhanced from "./pages/admin/AdminUsersEnhanced";
+import AuditLog from "./pages/AuditLog";
 import Settings from "./pages/Settings";
 import ChartOfAccounts from "./pages/ChartOfAccounts";
 import ResetPassword from "./pages/ResetPassword";
@@ -84,6 +85,7 @@ const AppRoutes = () => {
         <Route path="/admin" element={<AdminDashboard />} />
         <Route path="/admin/shops" element={<AdminShopsEnhanced />} />
         <Route path="/admin/users" element={<AdminUsersEnhanced />} />
+        <Route path="/admin/audit-log" element={<AuditLog />} />
         <Route path="*" element={<Navigate to="/admin" replace />} />
       </Routes>
     );
@@ -136,6 +138,7 @@ const AppRoutes = () => {
       <Route path="/custom-orders" element={<CustomOrders />} />
       <Route path="/custom-orders/:id" element={<CustomOrderDetail />} />
       <Route path="/settings" element={<Settings />} />
+      {role === "business_admin" && <Route path="/audit-log" element={<AuditLog />} />}
       <Route path="/" element={<Navigate to="/dashboard" replace />} />
       <Route path="*" element={<NotFound />} />
     </Routes>

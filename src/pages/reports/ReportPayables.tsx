@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useBusinessData } from "@/hooks/useBusinessData";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
+import { askDeleteReason, deleteWithReason } from "@/lib/audit";
 import { useToast } from "@/hooks/use-toast";
 import DataTable from "@/components/shared/DataTable";
 import { Button } from "@/components/ui/button";
@@ -69,7 +70,8 @@ const ReportPayables = () => {
   const purchasesForSupplier = (supplierId: string) => purchases.filter((p: any) => p.supplier_id === supplierId);
 
   const deletePurchase = async (purchase: any) => {
-    if (!confirm(`Delete purchase ${purchase.invoice_number} (${formatCurrency(purchase.total_amount)})? This restores stock and removes its ledger entries.`)) return;
+    const reason = askDeleteReason(`Delete purchase ${purchase.invoice_number} (${formatCurrency(purchase.total_amount)})? This restores stock and removes its ledger entries.`);
+    if (!reason) return;
     const { data: purchaseItems } = await (supabase.from("purchase_items") as any).select("*").eq("purchase_id", purchase.id);
     for (const item of purchaseItems || []) {
       if (item.product_id) {
@@ -83,7 +85,7 @@ const ReportPayables = () => {
     }
     await (supabase.from("ledger_entries") as any).delete().eq("business_id", businessId).ilike("description", `%${purchase.invoice_number}%`);
     await (supabase.from("ledger_entries") as any).delete().eq("business_id", businessId).eq("description", `CUST_PURCHASE:${purchase.id}`);
-    const { error } = await (supabase.from("purchases") as any).delete().eq("id", purchase.id);
+    const { error } = await deleteWithReason("purchases", purchase.id, reason);
     if (error) { toast({ title: "Error", description: error.message, variant: "destructive" }); return; }
     toast({ title: "Purchase deleted" });
     fetchPurchases();

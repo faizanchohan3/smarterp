@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { useBusinessData } from "@/hooks/useBusinessData";
 import { supabase } from "@/integrations/supabase/client";
+import { askDeleteReason, deleteWithReason } from "@/lib/audit";
 import { useToast } from "@/hooks/use-toast";
 import AppLayout from "@/components/layout/AppLayout";
 import DataTable from "@/components/shared/DataTable";
@@ -74,8 +75,9 @@ const Ledger = () => {
   // that no longer exists) that have no page of their own to be deleted from.
   const deleteEntry = async (row: any) => {
     if (row.__total) return;
-    if (!confirm(`Delete this ledger entry?\n\n"${row.description}"\n\nThis only removes the ledger row — it does not touch any linked sale/purchase record. This cannot be undone.`)) return;
-    const { error } = await (supabase.from("ledger_entries") as any).delete().eq("id", row.id);
+    const reason = askDeleteReason(`Delete this ledger entry?\n"${row.description}"\nThis only removes the ledger row — it does not touch any linked sale/purchase record.`);
+    if (!reason) return;
+    const { error } = await deleteWithReason("ledger_entries", row.id, reason);
     if (error) { toast({ title: "Error", description: error.message, variant: "destructive" }); return; }
     toast({ title: "Ledger entry deleted" });
     fetchLedgerEntries();

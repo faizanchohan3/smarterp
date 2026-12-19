@@ -5,7 +5,7 @@ import {
   Wallet, BookOpen, CreditCard, UserCog, LogOut, Building2,
   BarChart3, TrendingUp, ArrowDownCircle, ArrowUpCircle, ClipboardList,
   ChevronDown, FlaskConical, Coins, Settings, FileSpreadsheet,
-  Hammer, Wrench, Gem, type LucideIcon,
+  Hammer, Wrench, Gem, ShieldCheck, type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useState } from "react";
@@ -81,6 +81,7 @@ const adminMenuItems: NavItem[] = [
   { label: "Overview", icon: LayoutDashboard, path: "/admin" },
   { label: "Shops", icon: Building2, path: "/admin/shops" },
   { label: "Users", icon: Users, path: "/admin/users" },
+  { label: "Audit log", icon: ShieldCheck, path: "/admin/audit-log" },
 ];
 
 interface AppSidebarProps {
@@ -189,6 +190,7 @@ const AppSidebar = ({ onNavigate }: AppSidebarProps) => {
       <div className="p-3 border-t border-sidebar-border space-y-0.5">
         <p className="px-3 pb-1.5 text-xs text-sidebar-muted truncate" title={user?.email || ""}>{user?.email}</p>
         <InstallAppButton className={cn(itemClass(false), "text-sidebar-primary hover:text-sidebar-primary")} />
+        {role === "business_admin" && <Item item={{ label: "Audit log", icon: ShieldCheck, path: "/audit-log" }} />}
         {!isAdmin && <Item item={{ label: "Settings", icon: Settings, path: "/settings" }} />}
         <button onClick={signOut} className={cn(itemClass(false), "hover:text-rose-200")}>
           <LogOut className="w-4 h-4 shrink-0" />

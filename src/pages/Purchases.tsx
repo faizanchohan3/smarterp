@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useBusinessData } from "@/hooks/useBusinessData";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
+import { askDeleteReason, deleteWithReason } from "@/lib/audit";
 import AppLayout from "@/components/layout/AppLayout";
 import DataTable from "@/components/shared/DataTable";
 import StatCard from "@/components/shared/StatCard";
@@ -397,7 +398,8 @@ const Purchases = () => {
     const warning = resale
       ? "Delete this purchase record? This removes the stock it added, its ledger entries, AND the resale recorded against it (Sold Price/Profit) — that resale can't be recovered."
       : "Delete this purchase record? This removes the stock it added and its ledger entries.";
-    if (!confirm(warning)) return;
+    const reason = askDeleteReason(warning);
+    if (!reason) return;
     const { data: purchaseItems } = await (supabase.from("purchase_items") as any)
       .select("*").eq("purchase_id", purchase.id);
     if (purchaseItems) {
@@ -434,7 +436,8 @@ const Purchases = () => {
     }
 
     // purchase_items and payments cascade-delete with the purchase automatically
-    await (supabase.from("purchases") as any).delete().eq("id", purchase.id);
+    const { error: delErr } = await deleteWithReason("purchases", purchase.id, reason);
+    if (delErr) { toast({ title: "Error deleting purchase", description: delErr.message, variant: "destructive" }); return; }
     toast({ title: "Purchase deleted", description: "Stock and ledger entries reversed." });
     fetchPurchases();
     fetchExpenses();
