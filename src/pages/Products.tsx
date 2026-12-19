@@ -1,5 +1,6 @@
 import { useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import UrlQueryChip, { useUrlQuery } from "@/components/shared/UrlQueryChip";
 import { useBusinessData } from "@/hooks/useBusinessData";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -37,7 +38,10 @@ const Products = () => {
     purity_karat: "", gross_weight: "", net_weight: "", serial_number: "", cost_weight: "",
   });
 
+  const [urlQ, clearUrlQ] = useUrlQuery();
+  const qLower = urlQ.toLowerCase();
   const filteredData = data
+    .filter((p: any) => !qLower || [p.name, p.serial_number].some((v) => String(v || "").toLowerCase().includes(qLower)))
     .filter((p: any) => categoryFilter === "all" || p.category_id === categoryFilter)
     .filter((p: any) => {
       if (stockFilter === "in") return Number(p.stock_quantity) > 0;
@@ -302,6 +306,7 @@ const Products = () => {
             </Dialog>
           </div>
         </div>
+        <UrlQueryChip q={urlQ} onClear={clearUrlQ} count={filteredData.length} />
         <DataTable
           columns={columns}
           data={filteredData}

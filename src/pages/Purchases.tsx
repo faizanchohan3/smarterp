@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import UrlQueryChip, { useUrlQuery } from "@/components/shared/UrlQueryChip";
 import { useBusinessData } from "@/hooks/useBusinessData";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -538,7 +539,9 @@ const Purchases = () => {
     return true;
   };
   const [sortOrder, setSortOrder] = useState<"desc" | "asc">("desc");
+  const [urlQ, clearUrlQ] = useUrlQuery();
   const filteredPurchases = ((dateFrom || dateTo) ? purchases.filter((p: any) => inDateRange(p.created_at)) : purchases)
+    .filter((p: any) => !urlQ || String(p.invoice_number || "").toLowerCase().includes(urlQ.toLowerCase()))
     .slice()
     .sort((a: any, b: any) => {
       const diff = new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
@@ -846,6 +849,7 @@ const Purchases = () => {
           Showing {filteredPurchases.length} row{filteredPurchases.length === 1 ? "" : "s"}
         </p>
 
+        <UrlQueryChip q={urlQ} onClear={clearUrlQ} count={filteredPurchases.length} />
         <DataTable
           columns={columns}
           data={filteredPurchases}

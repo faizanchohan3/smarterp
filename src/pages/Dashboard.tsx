@@ -13,6 +13,7 @@ import { formatCurrency } from "@/lib/currency";
 import { formatRateTime } from "@/lib/gold";
 import { toast } from "sonner";
 import { voidedSaleIds } from "@/lib/voidSale";
+import GlobalSearch from "@/components/shared/GlobalSearch";
 import {
   exportBusinessData, downloadShopData, countRecords, recordCountsByTable,
   importBusinessData, type ShopDataBundle,
@@ -231,6 +232,8 @@ const Dashboard = () => {
             {new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
           </p>
         </header>
+
+        <GlobalSearch />
 
         <Card className="border-amber-500/20 shadow-soft">
           <CardContent className="p-3 sm:p-4 flex items-center justify-between flex-wrap gap-3">
