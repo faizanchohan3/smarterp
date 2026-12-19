@@ -9,7 +9,11 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { formatCurrency } from "@/lib/currency";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { ShieldCheck, RotateCcw, CheckCircle2, Trash2 } from "lucide-react";
+import { ShieldCheck, RotateCcw, CheckCircle2, Trash2, Loader2 } from "lucide-react";
+import {
+  AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 // Friendly names for the tables an entry can be deleted from.
 const MODULE: Record<string, string> = {
@@ -68,16 +72,11 @@ const AuditLog = () => {
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState<any>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  // Which action is waiting for confirmation in the modal.
+  const [confirm, setConfirm] = useState<{ kind: "restore" | "purge"; row: any } | null>(null);
   const { toast } = useToast();
 
   const restore = async (row: any) => {
-    const what = MODULE[row.table_name] || row.table_name;
-    const msg = row.action === "void"
-      ? `Voided sale "${row.summary}" ko dobara active karna hai?\n\nStock phir se ghatega aur sale har total mein wapas aa jayegi.`
-      : row.table_name === "purchases"
-        ? `Purchase "${row.summary}" ko wapas laana hai?\n\nIs ke items, stock aur ledger entries bhi wapas aa jayengi.`
-        : `${what} "${row.summary}" ko wapas laana hai?\n\nBilkul waisa hi wapas aa jayega jaisa delete se pehle tha.`;
-    if (!window.confirm(msg)) return;
     setBusyId(row.id);
     const { error } = await (supabase.rpc as any)("restore_from_audit", { p_log_id: row.id });
     setBusyId(null);
@@ -97,11 +96,6 @@ const AuditLog = () => {
   };
 
   const purge = async (row: any) => {
-    const isVoid = row.action === "void";
-    const msg = isVoid
-      ? `Voided sale "${row.summary}" ko HAMESHA ke liye delete karna hai?\n\nSale, us ke items, payments aur ledger entries database se mit jayengi, aur ye audit entry bhi. Ye wapas nahi aa sakega.`
-      : `"${row.summary}" ka record HAMESHA ke liye mitana hai?\n\nIs ka backup aur ye audit entry mit jayegi. Phir ye kabhi restore nahi ho sakega.`;
-    if (!window.confirm(msg)) return;
     setBusyId(row.id);
     const { error } = await (supabase.rpc as any)("purge_audit_entry", { p_log_id: row.id });
     setBusyId(null);
@@ -129,7 +123,7 @@ const AuditLog = () => {
         title="Delete permanently"
         aria-label={`Delete permanently: ${row.summary}`}
         disabled={busyId === row.id}
-        onClick={(e) => { e.stopPropagation(); purge(row); }}
+        onClick={(e) => { e.stopPropagation(); setConfirm({ kind: "purge", row }); }}
       >
         <Trash2 className="w-3.5 h-3.5" />
         <span className="hidden xl:inline">Delete permanently</span>
@@ -161,7 +155,7 @@ const AuditLog = () => {
         title={row.action === "void" ? "Restore: sale dobara active karein" : "Restore: wapas layein"}
         aria-label={`Restore: ${row.summary}`}
         disabled={busyId === row.id}
-        onClick={(e) => { e.stopPropagation(); restore(row); }}
+        onClick={(e) => { e.stopPropagation(); setConfirm({ kind: "restore", row }); }}
       >
         <RotateCcw className="w-3.5 h-3.5" />
         <span className="hidden xl:inline">{busyId === row.id ? "…" : "Restore"}</span>
@@ -299,6 +293,59 @@ const AuditLog = () => {
             )}
           </DialogContent>
         </Dialog>
+
+        <AlertDialog open={!!confirm} onOpenChange={(o) => { if (!o && !busyId) setConfirm(null); }}>
+          <AlertDialogContent>
+            {confirm && (() => {
+              const { kind, row } = confirm;
+              const what = MODULE[row.table_name] || row.table_name;
+              const isRestore = kind === "restore";
+              const title = isRestore
+                ? (row.action === "void" ? "Voided sale dobara active karein?" : `${what} wapas layein?`)
+                : (row.action === "void" ? "Voided sale hamesha ke liye delete karein?" : "Hamesha ke liye delete karein?");
+              const body = isRestore
+                ? (row.action === "void"
+                    ? "Sale dobara active ho jayegi: stock phir se ghatega aur ye sale har total, balance aur report mein wapas aa jayegi."
+                    : row.table_name === "purchases"
+                      ? "Purchase wapas aa jayegi, saath mein is ke items, stock aur ledger entries bhi."
+                      : "Ye bilkul waisa hi wapas aa jayega jaisa delete se pehle tha.")
+                : (row.action === "void"
+                    ? "Sale, us ke items, payments aur ledger entries database se mit jayengi, aur ye audit entry bhi. Ye kabhi wapas nahi aa sakega."
+                    : "Is ka backup aur ye audit entry mit jayegi. Phir ye kabhi restore nahi ho sakega.");
+              const busy = busyId === row.id;
+              return (
+                <>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>{title}</AlertDialogTitle>
+                    <AlertDialogDescription>{body}</AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <dl className="grid grid-cols-[6.5rem_1fr] gap-x-3 gap-y-1 rounded-md border bg-muted/40 p-3 text-sm">
+                    <dt className="text-muted-foreground">Entry</dt><dd className="font-medium break-words">{row.summary}</dd>
+                    <dt className="text-muted-foreground">Module</dt><dd>{what}</dd>
+                    <dt className="text-muted-foreground">{row.action === "void" ? "Void kiya" : "Delete kiya"}</dt>
+                    <dd>{row.actor_name || row.actor_email || "—"} · {new Date(row.created_at).toLocaleString()}</dd>
+                    <dt className="text-muted-foreground">Wajah</dt><dd className="break-words">{row.reason || "—"}</dd>
+                  </dl>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel disabled={busy}>Rehne dein</AlertDialogCancel>
+                    <Button
+                      variant={isRestore ? "default" : "destructive"}
+                      className="gap-2"
+                      disabled={busy}
+                      onClick={async () => {
+                        await (isRestore ? restore(row) : purge(row));
+                        setConfirm(null);
+                      }}
+                    >
+                      {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : isRestore ? <RotateCcw className="w-4 h-4" /> : <Trash2 className="w-4 h-4" />}
+                      {isRestore ? "Haan, restore karein" : "Haan, hamesha ke liye delete"}
+                    </Button>
+                  </AlertDialogFooter>
+                </>
+              );
+            })()}
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     </AppLayout>
   );
