@@ -20,9 +20,6 @@ const MODULE: Record<string, string> = {
   customer_ledger: "Customer ledger", employee_ledger: "Employee ledger", karigar_ledger: "Karigar ledger",
 };
 
-// Plain records that can safely come back. Financial rows (expense, payment,
-// ledger, purchase, salary) changed stock/ledger too, so they must be re-entered.
-const RESTORABLE = new Set(["products", "customers", "suppliers", "employees", "karigars", "categories", "gold_rates", "chart_of_accounts"]);
 
 const ROLE: Record<string, string> = { super_admin: "Super admin", business_admin: "Shop owner", staff: "Staff" };
 
@@ -74,7 +71,13 @@ const AuditLog = () => {
   const { toast } = useToast();
 
   const restore = async (row: any) => {
-    if (!window.confirm(`"${row.summary}" ko wapas laana hai?\n\nYe ${MODULE[row.table_name] || row.table_name} bilkul waisa hi wapas aa jayega jaisa delete se pehle tha.`)) return;
+    const what = MODULE[row.table_name] || row.table_name;
+    const msg = row.action === "void"
+      ? `Voided sale "${row.summary}" ko dobara active karna hai?\n\nStock phir se ghatega aur sale har total mein wapas aa jayegi.`
+      : row.table_name === "purchases"
+        ? `Purchase "${row.summary}" ko wapas laana hai?\n\nIs ke items, stock aur ledger entries bhi wapas aa jayengi.`
+        : `${what} "${row.summary}" ko wapas laana hai?\n\nBilkul waisa hi wapas aa jayega jaisa delete se pehle tha.`;
+    if (!window.confirm(msg)) return;
     setBusyId(row.id);
     const { error } = await (supabase.rpc as any)("restore_from_audit", { p_log_id: row.id });
     setBusyId(null);
@@ -82,7 +85,7 @@ const AuditLog = () => {
       const missing = error.code === "PGRST202" || error.code === "42883";
       toast({
         title: "Restore nahi hua",
-        description: missing ? "Supabase SQL Editor mein migration 20261219000004_audit_restore.sql chalayein." : error.message,
+        description: missing ? "Supabase SQL Editor mein migration 20261219000010_audit_restore_all.sql chalayein." : error.message,
         variant: "destructive",
       });
       return;
@@ -90,7 +93,7 @@ const AuditLog = () => {
     const now = new Date().toISOString();
     setRows((rs) => rs.map((r) => (r.id === row.id ? { ...r, restored_at: now } : r)));
     setOpen((o: any) => (o && o.id === row.id ? { ...o, restored_at: now } : o));
-    toast({ title: "Wapas aa gaya", description: `${row.summary} restore ho gaya.` });
+    toast({ title: "Restore ho gaya", description: row.summary });
   };
 
   const purge = async (row: any) => {
@@ -141,27 +144,27 @@ const AuditLog = () => {
     </div>
   );
 
+  // Every entry not restored yet gets its own Restore button (one at a time).
   const RestoreCell = ({ row }: { row: any }) => {
-    if (row.action !== "delete") return <span className="text-xs text-muted-foreground">—</span>;
     if (row.restored_at) {
       return (
-        <span className="inline-flex items-center gap-1 text-xs font-medium text-success whitespace-nowrap" title={new Date(row.restored_at).toLocaleString()}>
+        <span className="inline-flex items-center gap-1 px-2 text-xs font-medium text-success whitespace-nowrap" title={`Restored: ${new Date(row.restored_at).toLocaleString()}`}>
           <CheckCircle2 className="w-3.5 h-3.5" /> Restored
         </span>
       );
     }
-    if (!RESTORABLE.has(row.table_name)) {
-      return <span className="text-xs text-muted-foreground whitespace-nowrap" title="Is ka hisaab bhi badla tha, is liye dobara entry karein">Dobara entry karein</span>;
-    }
     return (
       <Button
         size="sm"
-        variant="outline"
-        className="gap-1.5 h-8"
+        variant="ghost"
+        className="h-8 gap-1.5 text-success hover:text-success"
+        title={row.action === "void" ? "Restore: sale dobara active karein" : "Restore: wapas layein"}
+        aria-label={`Restore: ${row.summary}`}
         disabled={busyId === row.id}
         onClick={(e) => { e.stopPropagation(); restore(row); }}
       >
-        <RotateCcw className="w-3.5 h-3.5" /> {busyId === row.id ? "…" : "Restore"}
+        <RotateCcw className="w-3.5 h-3.5" />
+        <span className="hidden xl:inline">{busyId === row.id ? "…" : "Restore"}</span>
       </Button>
     );
   };
@@ -280,7 +283,7 @@ const AuditLog = () => {
                   <dt className="text-muted-foreground">Kyun</dt><dd className="whitespace-pre-wrap">{open.reason || "—"}</dd>
                   {isSuper && (<><dt className="text-muted-foreground">Shop</dt><dd>{open.shop || "—"}</dd></>)}
                 </dl>
-                {(open.action === "delete" || isOwner) && (
+                {open && (
                   <div className="mt-3"><ActionsCell row={open} /></div>
                 )}
                 <p className="mt-4 mb-1 text-sm font-semibold">Poora record (jaisa delete/void se pehle tha)</p>
