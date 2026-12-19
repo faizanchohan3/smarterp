@@ -184,6 +184,7 @@ const AppSidebar = ({ onNavigate }: AppSidebarProps) => {
               <p className="px-3 pb-1 text-xs text-sidebar-muted/70">Workshop & reports</p>
               <Group title="Repairs & orders" icon={Wrench} open={serviceOpen} onOpenChange={setServiceOpen} current={isServiceOpen} items={serviceMenuItems} />
               <Group title="Reports" icon={BarChart3} open={reportsOpen} onOpenChange={setReportsOpen} current={isReportsOpen} items={reportMenuItems} />
+              {role === "business_admin" && <Item item={{ label: "Audit log", icon: ShieldCheck, path: "/audit-log" }} />}
             </div>
           </>
         )}
@@ -199,7 +200,6 @@ const AppSidebar = ({ onNavigate }: AppSidebarProps) => {
           )}
         </div>
         <InstallAppButton className={cn(itemClass(false), "text-sidebar-primary hover:text-sidebar-primary")} />
-        {role === "business_admin" && <Item item={{ label: "Audit log", icon: ShieldCheck, path: "/audit-log" }} />}
         {!isAdmin && <Item item={{ label: "Settings", icon: Settings, path: "/settings" }} />}
         <button onClick={signOut} className={cn(itemClass(false), "hover:text-rose-200")}>
           <LogOut className="w-4 h-4 shrink-0" />
