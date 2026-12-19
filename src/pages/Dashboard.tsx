@@ -12,6 +12,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { formatCurrency } from "@/lib/currency";
 import { formatRateTime } from "@/lib/gold";
 import { toast } from "sonner";
+import { voidedSaleIds } from "@/lib/voidSale";
 import {
   exportBusinessData, downloadShopData, countRecords, recordCountsByTable,
   importBusinessData, type ShopDataBundle,
@@ -108,12 +109,15 @@ const Dashboard = () => {
     if (!businessId) return;
 
     const fetchStats = async () => {
-      const [salesRes, purchasesRes, expensesRes, customersRes] = await Promise.all([
+      const [rawSalesRes, purchasesRes, expensesRes, customersRes, voidedIds] = await Promise.all([
         supabase.from("sales").select("id, invoice_number, customer_id, final_amount, paid_amount, created_at, repayment_date, tola_rate").eq("business_id", businessId),
         supabase.from("purchases").select("total_amount, paid_amount, created_at").eq("business_id", businessId),
         supabase.from("expenses").select("amount, date, created_at, category, description").eq("business_id", businessId),
         supabase.from("customers").select("id, name").eq("business_id", businessId),
+        voidedSaleIds(businessId),
       ]);
+      // Voided invoices stay on record but never count.
+      const salesRes = { ...rawSalesRes, data: (rawSalesRes.data || []).filter((s: any) => !voidedIds.has(s.id)) };
 
       // ── Current month window (1st → today). Resets automatically on the 1st. ──
       const now = new Date();

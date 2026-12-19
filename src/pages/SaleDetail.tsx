@@ -7,6 +7,7 @@ import AppLayout from "@/components/layout/AppLayout";
 import ReportHeader from "@/components/shared/ReportHeader";
 import ReportFooter from "@/components/shared/ReportFooter";
 import StatusBadge from "@/components/shared/StatusBadge";
+import VoidSaleDialog from "@/components/shared/VoidSaleDialog";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,7 +18,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { formatCurrency } from "@/lib/currency";
 import { postAccountEntries } from "@/lib/accounting";
-import { ArrowLeft, Printer, MessageSquare, Wallet, Trash2, Pencil } from "lucide-react";
+import { ArrowLeft, Printer, MessageSquare, Wallet, Ban, Pencil } from "lucide-react";
 import QRCode from "qrcode";
 
 const TOLA_IN_GRAMS = 11.664;
@@ -46,7 +47,8 @@ const SaleDetail = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { shopName, ownerName, shopLogo, shopAddress, shopPhone, businessId } = useAuth();
-  const { data: sales, fetch: refetchSales } = useBusinessData("sales");
+  const { data: sales, fetch: refetchSales } = useBusinessData("sales", { includeVoided: true });
+  const [voidOpen, setVoidOpen] = useState(false);
   const { data: customers } = useBusinessData("customers");
   const { data: products } = useBusinessData("products");
   const { toast } = useToast();
@@ -211,37 +213,6 @@ const SaleDetail = () => {
     refetchSales();
   };
 
-  // Undo everything this sale caused: restore stock for own-inventory items,
-  // and remove every ledger entry it created (sale debit, payments, repayments,
-  // supplier gold-owed for drop-ship items) — all reference the invoice number.
-  const deleteSale = async () => {
-    if (!sale) return;
-    if (!window.confirm(`Delete invoice ${sale.invoice_number}? This restores stock and removes its ledger entries. This cannot be undone.`)) return;
-
-    for (const item of items) {
-      if (item.product_id && item.in_stock !== false) {
-        const { data: prod } = await (supabase.from("products").select("stock_quantity") as any).eq("id", item.product_id).maybeSingle();
-        if (prod) {
-          await (supabase.from("products") as any).update({
-            stock_quantity: Number(prod.stock_quantity) + Number(item.quantity || 0),
-          }).eq("id", item.product_id);
-        }
-      }
-    }
-
-    await (supabase.from("ledger_entries") as any)
-      .delete()
-      .eq("business_id", businessId)
-      .ilike("description", `%${sale.invoice_number}%`);
-
-    // sale_items and payments cascade-delete with the sale automatically
-    const { error } = await (supabase.from("sales") as any).delete().eq("id", sale.id);
-    if (error) { toast({ title: "Error deleting sale", description: error.message, variant: "destructive" }); return; }
-
-    toast({ title: "Sale deleted", description: "Stock restored and ledger entries removed." });
-    navigate("/sales");
-  };
-
   if (!sale) {
     return (
       <AppLayout>
@@ -255,15 +226,27 @@ const SaleDetail = () => {
     );
   }
 
-  const remaining = Number(sale.final_amount) - Number(sale.paid_amount);
-  const computedStatus = getStatus(Number(sale.paid_amount), Number(sale.final_amount));
+  const voided = !!sale.voided_at;
+  const remaining = voided ? 0 : Number(sale.final_amount) - Number(sale.paid_amount);
+  const computedStatus = voided ? "voided" : getStatus(Number(sale.paid_amount), Number(sale.final_amount));
 
   return (
     <AppLayout>
       <div className="space-y-6 animate-fade-in">
         <ReportHeader title={`Invoice ${sale.invoice_number}`} subtitle={`Sales Invoice - ${new Date(sale.created_at).toLocaleDateString()}`} />
 
-        {ledgerMissing && (
+        {voided && (
+          <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">
+            <p className="font-semibold text-destructive">VOIDED — ye invoice cancel ho chuki hai</p>
+            <p className="text-muted-foreground">
+              {new Date(sale.voided_at).toLocaleString()}
+              {sale.void_reason ? ` · Wajah: ${sale.void_reason}` : ""}
+              {" · "}Ye kisi total, balance ya report mein shamil nahi.
+            </p>
+          </div>
+        )}
+
+        {ledgerMissing && !voided && (
           <div className="print:hidden rounded-lg border border-destructive/40 bg-destructive/5 p-3 flex items-center justify-between gap-3">
             <p className="text-sm text-destructive">
               ⚠️ Is sale ki entry <strong>customer ke ledger mein missing hai</strong> — receivable amount track nahi ho raha.
@@ -342,11 +325,18 @@ const SaleDetail = () => {
             <Button onClick={() => setNoteDialogOpen(true)} className="gap-2">
               <Printer className="w-4 h-4" /> Print Invoice
             </Button>
-            <Button variant="outline" className="gap-2 text-destructive hover:text-destructive" onClick={deleteSale}>
-              <Trash2 className="w-4 h-4" /> Delete
-            </Button>
+            {!voided && (
+              <Button variant="outline" className="gap-2 text-destructive hover:text-destructive" onClick={() => setVoidOpen(true)}>
+                <Ban className="w-4 h-4" /> Void
+              </Button>
+            )}
           </div>
         </div>
+        <VoidSaleDialog
+          sale={voidOpen ? sale : null}
+          onOpenChange={setVoidOpen}
+          onVoided={refetchSales}
+        />
 
         {/* ── NOTE DIALOG (before print) ───────────────────────────────────── */}
         <Dialog open={noteDialogOpen} onOpenChange={setNoteDialogOpen}>

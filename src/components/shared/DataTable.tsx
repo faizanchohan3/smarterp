@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
-import { Pencil, Trash2, ShoppingBag, ChevronLeft, ChevronRight } from "lucide-react";
+import { Pencil, Trash2, ShoppingBag, Ban, ChevronLeft, ChevronRight } from "lucide-react";
 
 interface Column {
   key: string;
@@ -15,6 +15,7 @@ interface DataTableProps {
   onEdit?: (row: any) => void;
   onDelete?: (row: any) => void;
   onSell?: (row: any) => void;
+  onVoid?: (row: any) => void;
   onRowClick?: (row: any) => void;
   totals?: Record<string, React.ReactNode>;
   totalsLabel?: string;
@@ -23,8 +24,8 @@ interface DataTableProps {
   disableActions?: (row: any) => boolean;
 }
 
-const DataTable = ({ columns, data, onEdit, onDelete, onSell, onRowClick, totals, totalsLabel = "Total", rowClassName, pageSize, disableActions }: DataTableProps) => {
-  const hasActions = onEdit || onDelete || onSell;
+const DataTable = ({ columns, data, onEdit, onDelete, onSell, onVoid, onRowClick, totals, totalsLabel = "Total", rowClassName, pageSize, disableActions }: DataTableProps) => {
+  const hasActions = onEdit || onDelete || onSell || onVoid;
   const [page, setPage] = useState(1);
   const totalPages = pageSize ? Math.max(1, Math.ceil(data.length / pageSize)) : 1;
 
@@ -81,6 +82,11 @@ const DataTable = ({ columns, data, onEdit, onDelete, onSell, onRowClick, totals
                       {onDelete && !(disableActions && disableActions(row)) && (
                         <Button variant="ghost" size="icon" onClick={() => onDelete(row)}>
                           <Trash2 className="w-4 h-4 text-destructive" />
+                        </Button>
+                      )}
+                      {onVoid && !(disableActions && disableActions(row)) && (
+                        <Button variant="ghost" size="icon" title="Void (cancel) — record stays" onClick={() => onVoid(row)}>
+                          <Ban className="w-4 h-4 text-destructive" />
                         </Button>
                       )}
                       {onSell && !(disableActions && disableActions(row)) && (

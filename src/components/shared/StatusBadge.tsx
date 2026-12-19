@@ -18,6 +18,7 @@ const statusStyles: Record<string, string> = {
   returned: "bg-muted text-muted-foreground border-border",
   delivered: "bg-success/10 text-success border-success/20",
   cancelled: "bg-destructive/10 text-destructive border-destructive/20",
+  voided: "bg-muted text-muted-foreground border-border",
 };
 
 const StatusBadge = ({ status, className }: StatusBadgeProps) => {

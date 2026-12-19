@@ -6,6 +6,8 @@ import { supabase } from "@/integrations/supabase/client";
 import AppLayout from "@/components/layout/AppLayout";
 import DataTable from "@/components/shared/DataTable";
 import StatusBadge from "@/components/shared/StatusBadge";
+import VoidSaleDialog from "@/components/shared/VoidSaleDialog";
+import { saveSale } from "@/lib/saveSale";
 import BarcodeScanner from "@/components/shared/BarcodeScanner";
 import ProductCombobox from "@/components/shared/ProductCombobox";
 import ImageUpload from "@/components/shared/ImageUpload";
@@ -21,7 +23,6 @@ import { formatCurrency } from "@/lib/currency";
 import { Plus, Trash2, Printer, ShoppingCart, Wallet, ArrowDownCircle, Scan } from "lucide-react";
 import StatCard from "@/components/shared/StatCard";
 import { TOLA_TO_GRAM, RATTI_PER_GRAM, fineWeight, getLatestRate, formatRateTime } from "@/lib/gold";
-import { postAccountEntries } from "@/lib/accounting";
 
 const TOLA_IN_GRAMS = TOLA_TO_GRAM;
 const RATTI_IN_GRAMS = RATTI_PER_GRAM;
@@ -56,7 +57,10 @@ const getMakingChargesPKR = (value: number, unit: string, tolaRate: number): num
 const Sales = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { data: sales, fetch: fetchSales } = useBusinessData("sales");
+  // Voided invoices are listed (struck through) but never counted.
+  const { data: allSales, fetch: fetchSales } = useBusinessData("sales", { includeVoided: true });
+  const sales = allSales.filter((s: any) => !s.voided_at);
+  const [voidTarget, setVoidTarget] = useState<any>(null);
   const { data: customers, fetch: fetchCustomers } = useBusinessData("customers");
   const { data: products, loading: productsLoading } = useBusinessData("products");
   const { data: suppliers } = useBusinessData("suppliers");
@@ -277,26 +281,23 @@ const Sales = () => {
       createdAt = new Date(y, m - 1, d, now.getHours(), now.getMinutes(), now.getSeconds()).toISOString();
     }
 
-    const { data: sale, error } = await (supabase.from("sales") as any).insert({
-      business_id: businessId,
-      customer_id: actualCustomerId,
-      invoice_number: invoiceNumber,
-      total_amount: totalAmount,
-      discount: parseFloat(discount) || 0,
-      final_amount: finalAmount,
-      paid_amount: paid,
-      payment_status: paymentStatus,
-      tola_rate: parseFloat(tolaRate) || 0,
-      repayment_date: repaymentDate || null,
-      notes_internal: saleNote.trim() || null,
-      ...(createdAt ? { created_at: createdAt } : {}),
-    }).select().single();
-
-    if (error) { toast({ title: "Error", description: error.message, variant: "destructive" }); return; }
-
-    const { error: itemErr } = await (supabase.from("sale_items") as any).insert(
-      items.map(item => ({
-        sale_id: sale.id,
+    const tola = parseFloat(tolaRate) || 0;
+    const result = await saveSale({
+      businessId,
+      sale: {
+        customer_id: actualCustomerId,
+        invoice_number: invoiceNumber,
+        total_amount: totalAmount,
+        discount: parseFloat(discount) || 0,
+        final_amount: finalAmount,
+        paid_amount: paid,
+        payment_status: paymentStatus,
+        tola_rate: tola,
+        repayment_date: repaymentDate || null,
+        notes_internal: saleNote.trim() || null,
+        ...(createdAt ? { created_at: createdAt } : {}),
+      },
+      items: items.map(item => ({
         product_id: item.product_id || null,
         product_name: item.product_name,
         quantity: parseFloat(String(item.quantity)) || 0,
@@ -317,72 +318,47 @@ const Sales = () => {
           ? (Number(item.cost_weight) / TOLA_IN_GRAMS) * (parseFloat(tolaRate) || 0)
           : 0,
         in_stock: item.in_stock !== false,
-      }))
-    );
-    if (itemErr) { toast({ title: "Error saving items", description: itemErr.message, variant: "destructive" }); return; }
+      })),
+      // Own-stock items come off the shelf (decremented inside the database).
+      stock: items
+        .filter(item => item.product_id && item.in_stock)
+        .map(item => ({ product_id: item.product_id as string, quantity: parseFloat(String(item.quantity)) || 0 })),
+      ledger: [
+        // Drop-ship items: what we owe the supplier is GOLD (Cost Weight), not a
+        // PKR price frozen at today's rate. Payables values it live later.
+        ...items
+          .filter(item => !item.in_stock && item.supplier_id && Number(item.cost_weight) > 0)
+          .map(item => {
+            const grams = (Number(item.cost_weight) || 0) * (parseFloat(String(item.quantity)) || 1);
+            return {
+              entry_type: "supplier",
+              reference_id: item.supplier_id,
+              description: `Drop-ship: ${item.product_name} (${grams.toFixed(3)}g gold owed) - ${invoiceNumber}`,
+              debit: 0, credit: 0, gold_debit: 0, gold_credit: grams, balance: 0,
+            };
+          }),
+        // Customer receivable, and what they paid right now.
+        ...(actualCustomerId ? [
+          { entry_type: "customer", reference_id: actualCustomerId, description: `Sale ${invoiceNumber}`, debit: finalAmount, credit: 0, balance: 0 },
+          ...(paid > 0 ? [{ entry_type: "customer", reference_id: actualCustomerId, description: `Payment for ${invoiceNumber}`, debit: 0, credit: paid, balance: 0 }] : []),
+        ] : []),
+      ],
+      // Chart of Accounts: Cash for what was paid now, Receivable for the rest,
+      // both against Gold Jewellery Sales revenue.
+      accountsDescription: `Sale ${invoiceNumber}`,
+      accounts: [
+        { account: "CASH", debit: paid },
+        { account: "RECEIVABLE", debit: finalAmount - paid },
+        { account: "GOLD_SALES", credit: finalAmount },
+      ],
+    });
 
-    // Handle drop-ship items (not in stock) — what we owe the supplier is GOLD
-    // (Cost Weight), not a fixed PKR price frozen at today's rate. It's tracked
-    // purely as a gold balance on the supplier ledger; Payables values it live
-    // using the current gold rate (Cost Weight x current rate), so price moves
-    // between now and settlement don't get baked in as a wrong debt.
-    const dropShipItems = items.filter(item => !item.in_stock && item.supplier_id && Number(item.cost_weight) > 0);
-    for (const dropShipItem of dropShipItems) {
-      const costWeightGrams = (Number(dropShipItem.cost_weight) || 0) * (parseFloat(String(dropShipItem.quantity)) || 1);
-
-      await (supabase.from("ledger_entries") as any).insert({
-        business_id: businessId,
-        entry_type: "supplier",
-        reference_id: dropShipItem.supplier_id,
-        description: `Drop-ship: ${dropShipItem.product_name} (${costWeightGrams.toFixed(3)}g gold owed) - ${invoiceNumber}`,
-        debit: 0,
-        credit: 0,
-        gold_debit: 0,
-        gold_credit: costWeightGrams,
-        balance: 0,
-      });
+    if (result.error) {
+      toast({ title: "Sale save nahi hui", description: result.error, variant: "destructive" });
+      if (result.saleId) fetchSales();
+      return;
     }
-
-    // Handle regular items (in stock)
-    for (const item of items) {
-      if (item.product_id && item.in_stock) {
-        const prod = products.find((p: any) => p.id === item.product_id);
-        if (prod) {
-          await (supabase.from("products") as any).update({
-            stock_quantity: Math.max(0, Number(prod.stock_quantity) - item.quantity),
-          }).eq("id", item.product_id);
-        }
-      }
-    }
-
-    // Customer ledger entry — if this silently fails, the sale would look fine
-    // everywhere but the customer's ledger would just never show the receivable,
-    // so surface any error instead of swallowing it.
-    if (actualCustomerId) {
-      const { error: ledgerErr } = await (supabase.from("ledger_entries") as any).insert({
-        business_id: businessId, entry_type: "customer", reference_id: actualCustomerId,
-        description: `Sale ${invoiceNumber}`, debit: finalAmount, credit: 0, balance: 0,
-      });
-      if (ledgerErr) {
-        toast({ title: "Sale saved, but ledger entry failed", description: `${ledgerErr.message} — open the invoice and use "Ledger Mein Add Karo" to fix.`, variant: "destructive" });
-      } else if (paid > 0) {
-        const { error: payLedgerErr } = await (supabase.from("ledger_entries") as any).insert({
-          business_id: businessId, entry_type: "customer", reference_id: actualCustomerId,
-          description: `Payment for ${invoiceNumber}`, debit: 0, credit: paid, balance: 0,
-        });
-        if (payLedgerErr) {
-          toast({ title: "Payment ledger entry failed", description: payLedgerErr.message, variant: "destructive" });
-        }
-      }
-    }
-
-    // Chart of Accounts postings: Cash for whatever was paid now, Accounts
-    // Receivable for the rest, both against Gold Jewellery Sales revenue.
-    postAccountEntries(businessId, `Sale ${invoiceNumber}`, [
-      { account: "CASH", debit: paid },
-      { account: "RECEIVABLE", debit: finalAmount - paid },
-      { account: "GOLD_SALES", credit: finalAmount },
-    ]);
+    if (result.warning) toast({ title: "Sale saved, lekin ek masla hai", description: result.warning, variant: "destructive" });
 
     toast({ title: "Sale created successfully" });
     setOpen(false);
@@ -397,45 +373,11 @@ const Sales = () => {
     fetchSales();
   };
 
-  // Deleting a sale must undo everything it caused: give back stock for items
-  // that were sold from own inventory, and remove the ledger entries it created
-  // (customer debit/payment, any later repayments, and supplier gold-owed entries
-  // for drop-ship items) — all of them reference the invoice number in their
-  // description, so that's how we find them again.
-  const deleteSale = async (sale: any) => {
-    if (!window.confirm(`Delete invoice ${sale.invoice_number}? This restores stock and removes its ledger entries. This cannot be undone.`)) return;
-
-    const { data: saleItemRows } = await (supabase.from("sale_items").select("*") as any).eq("sale_id", sale.id);
-
-    for (const item of saleItemRows || []) {
-      if (item.product_id && item.in_stock !== false) {
-        const { data: prod } = await (supabase.from("products").select("stock_quantity") as any).eq("id", item.product_id).maybeSingle();
-        if (prod) {
-          await (supabase.from("products") as any).update({
-            stock_quantity: Number(prod.stock_quantity) + Number(item.quantity || 0),
-          }).eq("id", item.product_id);
-        }
-      }
-    }
-
-    await (supabase.from("ledger_entries") as any)
-      .delete()
-      .eq("business_id", businessId)
-      .ilike("description", `%${sale.invoice_number}%`);
-
-    // sale_items and payments cascade-delete with the sale automatically
-    const { error } = await (supabase.from("sales") as any).delete().eq("id", sale.id);
-    if (error) { toast({ title: "Error deleting sale", description: error.message, variant: "destructive" }); return; }
-
-    toast({ title: "Sale deleted", description: "Stock restored and ledger entries removed." });
-    fetchSales();
-  };
-
   const [sortOrder, setSortOrder] = useState<"desc" | "asc">("desc");
-  const salesWithStatus = sales
+  const salesWithStatus = allSales
     .map((s: any) => ({
       ...s,
-      computed_status: getPaymentStatus(Number(s.paid_amount), Number(s.final_amount)),
+      computed_status: s.voided_at ? "voided" : getPaymentStatus(Number(s.paid_amount), Number(s.final_amount)),
     }))
     .slice()
     .sort((a: any, b: any) => {
@@ -461,10 +403,13 @@ const Sales = () => {
     { key: "final_amount", label: "Amount", render: (v: number) => formatCurrency(v) },
     { key: "paid_amount", label: "Paid", render: (v: number) => formatCurrency(v) },
     { key: "id", label: "Remaining", render: (_: any, row: any) => {
+      if (row.voided_at) return <span className="text-muted-foreground">—</span>;
       const rem = Number(row.final_amount) - Number(row.paid_amount);
       return <span className={rem > 0 ? "text-destructive font-medium" : "text-success"}>{formatCurrency(rem)}</span>;
     }},
-    { key: "computed_status", label: "Status", render: (v: string) => <StatusBadge status={v} /> },
+    { key: "computed_status", label: "Status", render: (v: string, row: any) => (
+      <span title={row.void_reason ? `Void: ${row.void_reason}` : undefined}><StatusBadge status={v} /></span>
+    ) },
     { key: "created_at", label: "Date", render: (v: string) => new Date(v).toLocaleDateString() },
   ];
 
@@ -823,15 +768,19 @@ const Sales = () => {
           columns={columns}
           data={salesWithStatus}
           onRowClick={(row) => navigate(`/sales/${row.id}`)}
-          onDelete={deleteSale}
+          onVoid={setVoidTarget}
+          disableActions={(row) => !!row.voided_at}
           rowClassName={(row) =>
-            row.computed_status === "unpaid"
+            row.voided_at
+              ? "opacity-60 line-through decoration-muted-foreground/60"
+              : row.computed_status === "unpaid"
               ? "bg-red-50 hover:bg-red-100/70 dark:bg-red-950/25 dark:hover:bg-red-950/40 shadow-[inset_3px_0_0_rgb(239_68_68)]"
               : row.computed_status === "partial"
                 ? "bg-amber-50 hover:bg-amber-100/70 dark:bg-amber-950/25 dark:hover:bg-amber-950/40 shadow-[inset_3px_0_0_rgb(245_158_11)]"
                 : ""
           }
         />
+        <VoidSaleDialog sale={voidTarget} onOpenChange={(o) => { if (!o) setVoidTarget(null); }} onVoided={fetchSales} />
       </div>
     </AppLayout>
   );

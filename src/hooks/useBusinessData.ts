@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { isJwtExpired } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
+import { voidedSaleIds } from "@/lib/voidSale";
 
 type TableName = "customers" | "suppliers" | "employees" | "categories" | "products" | "sales" | "purchases" | "expenses" | "payments" | "ledger_entries" | "salaries" | "sale_items" | "purchase_items" | "gold_rates" | "chart_of_accounts" | "karigars" | "job_cards" | "custom_orders" | "customer_ledger" | "employee_ledger" | "karigar_ledger";
 
@@ -20,7 +21,14 @@ const withJwtRetry = async <T,>(run: () => Promise<{ data: T; error: any }>): Pr
   return result;
 };
 
-export function useBusinessData(table: TableName) {
+// Voided sales stay in the database for the audit trail but must not count
+// anywhere. Sales and ledger rows carry voided_at themselves; sale items and
+// payments are dropped when their parent sale is voided.
+const SELF_VOIDABLE: TableName[] = ["sales", "ledger_entries"];
+const SALE_CHILDREN: TableName[] = ["sale_items", "payments"];
+
+export function useBusinessData(table: TableName, options: { includeVoided?: boolean } = {}) {
+  const { includeVoided = false } = options;
   const { businessId } = useAuth();
   const { toast } = useToast();
   const [data, setData] = useState<any[]>([]);
@@ -38,10 +46,19 @@ export function useBusinessData(table: TableName) {
     if (error) {
       if (!isJwtExpired(error)) toast({ title: "Error", description: error.message, variant: "destructive" });
     } else {
-      setData(rows || []);
+      let result: any[] = (rows as any[] | null) || [];
+      if (!includeVoided) {
+        if (SELF_VOIDABLE.includes(table)) {
+          result = result.filter((r) => !r.voided_at);
+        } else if (SALE_CHILDREN.includes(table)) {
+          const voided = await voidedSaleIds(businessId);
+          if (voided.size) result = result.filter((r) => !r.sale_id || !voided.has(r.sale_id));
+        }
+      }
+      setData(result);
     }
     setLoading(false);
-  }, [businessId, table]);
+  }, [businessId, table, includeVoided]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
