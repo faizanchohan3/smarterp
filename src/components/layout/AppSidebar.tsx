@@ -77,6 +77,8 @@ const reportMenuItems: NavItem[] = [
   { label: "Chart of accounts", icon: FileSpreadsheet, path: "/reports/chart-of-accounts" },
 ];
 
+const ROLE_LABEL: Record<string, string> = { super_admin: "Super admin", business_admin: "Shop owner", staff: "Staff" };
+
 const adminMenuItems: NavItem[] = [
   { label: "Overview", icon: LayoutDashboard, path: "/admin" },
   { label: "Shops", icon: Building2, path: "/admin/shops" },
@@ -188,7 +190,14 @@ const AppSidebar = ({ onNavigate }: AppSidebarProps) => {
       </nav>
 
       <div className="p-3 border-t border-sidebar-border space-y-0.5">
-        <p className="px-3 pb-1.5 text-xs text-sidebar-muted truncate" title={user?.email || ""}>{user?.email}</p>
+        <div className="px-3 pb-1.5 flex items-center gap-2 min-w-0">
+          <p className="text-xs text-sidebar-muted truncate" title={user?.email || ""}>{user?.email}</p>
+          {role && (
+            <span className="shrink-0 rounded-full border border-sidebar-primary/40 px-1.5 py-px text-[10px] font-medium text-sidebar-primary">
+              {ROLE_LABEL[role] || role}
+            </span>
+          )}
+        </div>
         <InstallAppButton className={cn(itemClass(false), "text-sidebar-primary hover:text-sidebar-primary")} />
         {role === "business_admin" && <Item item={{ label: "Audit log", icon: ShieldCheck, path: "/audit-log" }} />}
         {!isAdmin && <Item item={{ label: "Settings", icon: Settings, path: "/settings" }} />}
