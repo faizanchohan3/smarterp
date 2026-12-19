@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { formatCurrency } from "@/lib/currency";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { ShieldCheck, RotateCcw, CheckCircle2 } from "lucide-react";
+import { ShieldCheck, RotateCcw, CheckCircle2, Trash2 } from "lucide-react";
 
 // Friendly names for the tables an entry can be deleted from.
 const MODULE: Record<string, string> = {
@@ -50,8 +50,18 @@ const fmtValue = (v: any) => {
 };
 
 const AuditLog = () => {
-  const { role } = useAuth();
+  const { role, user, businessId } = useAuth();
   const isSuper = role === "super_admin";
+  // Only the shop's real owner (or super admin) may erase entries for good.
+  const [isOwner, setIsOwner] = useState(false);
+  useEffect(() => {
+    if (isSuper) { setIsOwner(true); return; }
+    if (!businessId || !user) return;
+    (async () => {
+      const { data } = await (supabase.from("businesses").select("owner_id, user_id") as any).eq("id", businessId).maybeSingle();
+      setIsOwner(!!data && (data.owner_id === user.id || data.user_id === user.id));
+    })();
+  }, [isSuper, businessId, user]);
   const [rows, setRows] = useState<any[]>([]);
   const [shops, setShops] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -82,6 +92,54 @@ const AuditLog = () => {
     setOpen((o: any) => (o && o.id === row.id ? { ...o, restored_at: now } : o));
     toast({ title: "Wapas aa gaya", description: `${row.summary} restore ho gaya.` });
   };
+
+  const purge = async (row: any) => {
+    const isVoid = row.action === "void";
+    const msg = isVoid
+      ? `Voided sale "${row.summary}" ko HAMESHA ke liye delete karna hai?\n\nSale, us ke items, payments aur ledger entries database se mit jayengi, aur ye audit entry bhi. Ye wapas nahi aa sakega.`
+      : `"${row.summary}" ka record HAMESHA ke liye mitana hai?\n\nIs ka backup aur ye audit entry mit jayegi. Phir ye kabhi restore nahi ho sakega.`;
+    if (!window.confirm(msg)) return;
+    setBusyId(row.id);
+    const { error } = await (supabase.rpc as any)("purge_audit_entry", { p_log_id: row.id });
+    setBusyId(null);
+    if (error) {
+      const missing = error.code === "PGRST202" || error.code === "42883";
+      toast({
+        title: "Delete nahi hua",
+        description: missing ? "Supabase SQL Editor mein migration 20261219000009_audit_purge.sql chalayein." : error.message,
+        variant: "destructive",
+      });
+      return;
+    }
+    setRows((rs) => rs.filter((r) => r.id !== row.id));
+    setOpen((o: any) => (o && o.id === row.id ? null : o));
+    toast({ title: "Hamesha ke liye delete ho gaya", description: row.summary });
+  };
+
+  const PurgeButton = ({ row }: { row: any }) => {
+    if (!isOwner) return null;
+    return (
+      <Button
+        size="sm"
+        variant="ghost"
+        className="h-8 gap-1.5 text-destructive hover:text-destructive"
+        title="Delete permanently"
+        aria-label={`Delete permanently: ${row.summary}`}
+        disabled={busyId === row.id}
+        onClick={(e) => { e.stopPropagation(); purge(row); }}
+      >
+        <Trash2 className="w-3.5 h-3.5" />
+        <span className="hidden xl:inline">Delete permanently</span>
+      </Button>
+    );
+  };
+
+  const ActionsCell = ({ row }: { row: any }) => (
+    <div className="flex items-center gap-1">
+      <RestoreCell row={row} />
+      <PurgeButton row={row} />
+    </div>
+  );
 
   const RestoreCell = ({ row }: { row: any }) => {
     if (row.action !== "delete") return <span className="text-xs text-muted-foreground">—</span>;
@@ -139,7 +197,7 @@ const AuditLog = () => {
 
   const columns = [
     // First column so it is visible on phones without scrolling sideways.
-    { key: "restored_at", label: "Restore", render: (_: any, r: any) => <RestoreCell row={r} /> },
+    { key: "restored_at", label: "Action", render: (_: any, r: any) => <ActionsCell row={r} /> },
     { key: "created_at", label: "Kab", render: (v: string) => (
       <span className="whitespace-nowrap tabular-nums">{new Date(v).toLocaleString()}</span>
     ) },
@@ -222,8 +280,8 @@ const AuditLog = () => {
                   <dt className="text-muted-foreground">Kyun</dt><dd className="whitespace-pre-wrap">{open.reason || "—"}</dd>
                   {isSuper && (<><dt className="text-muted-foreground">Shop</dt><dd>{open.shop || "—"}</dd></>)}
                 </dl>
-                {open.action === "delete" && (
-                  <div className="mt-3"><RestoreCell row={open} /></div>
+                {(open.action === "delete" || isOwner) && (
+                  <div className="mt-3"><ActionsCell row={open} /></div>
                 )}
                 <p className="mt-4 mb-1 text-sm font-semibold">Poora record (jaisa delete/void se pehle tha)</p>
                 <div className="rounded-md border divide-y text-sm">
