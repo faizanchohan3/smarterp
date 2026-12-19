@@ -7,7 +7,9 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { formatCurrency } from "@/lib/currency";
-import { ShieldCheck } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useToast } from "@/hooks/use-toast";
+import { ShieldCheck, RotateCcw, CheckCircle2 } from "lucide-react";
 
 // Friendly names for the tables an entry can be deleted from.
 const MODULE: Record<string, string> = {
@@ -17,6 +19,10 @@ const MODULE: Record<string, string> = {
   chart_of_accounts: "Account", karigars: "Karigar", job_cards: "Job card", custom_orders: "Custom order",
   customer_ledger: "Customer ledger", employee_ledger: "Employee ledger", karigar_ledger: "Karigar ledger",
 };
+
+// Plain records that can safely come back. Financial rows (expense, payment,
+// ledger, purchase, salary) changed stock/ledger too, so they must be re-entered.
+const RESTORABLE = new Set(["products", "customers", "suppliers", "employees", "karigars", "categories", "gold_rates", "chart_of_accounts"]);
 
 const ROLE: Record<string, string> = { super_admin: "Super admin", business_admin: "Shop owner", staff: "Staff" };
 
@@ -54,6 +60,53 @@ const AuditLog = () => {
   const [module, setModule] = useState("all");
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState<any>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const { toast } = useToast();
+
+  const restore = async (row: any) => {
+    if (!window.confirm(`"${row.summary}" ko wapas laana hai?\n\nYe ${MODULE[row.table_name] || row.table_name} bilkul waisa hi wapas aa jayega jaisa delete se pehle tha.`)) return;
+    setBusyId(row.id);
+    const { error } = await (supabase.rpc as any)("restore_from_audit", { p_log_id: row.id });
+    setBusyId(null);
+    if (error) {
+      const missing = error.code === "PGRST202" || error.code === "42883";
+      toast({
+        title: "Restore nahi hua",
+        description: missing ? "Supabase SQL Editor mein migration 20261219000004_audit_restore.sql chalayein." : error.message,
+        variant: "destructive",
+      });
+      return;
+    }
+    const now = new Date().toISOString();
+    setRows((rs) => rs.map((r) => (r.id === row.id ? { ...r, restored_at: now } : r)));
+    setOpen((o: any) => (o && o.id === row.id ? { ...o, restored_at: now } : o));
+    toast({ title: "Wapas aa gaya", description: `${row.summary} restore ho gaya.` });
+  };
+
+  const RestoreCell = ({ row }: { row: any }) => {
+    if (row.action !== "delete") return null;
+    if (row.restored_at) {
+      return (
+        <span className="inline-flex items-center gap-1 text-xs font-medium text-success whitespace-nowrap" title={new Date(row.restored_at).toLocaleString()}>
+          <CheckCircle2 className="w-3.5 h-3.5" /> Restored
+        </span>
+      );
+    }
+    if (!RESTORABLE.has(row.table_name)) {
+      return <span className="text-xs text-muted-foreground" title="Is ka hisaab bhi badla tha, is liye dobara entry karein">—</span>;
+    }
+    return (
+      <Button
+        size="sm"
+        variant="outline"
+        className="gap-1.5 h-8"
+        disabled={busyId === row.id}
+        onClick={(e) => { e.stopPropagation(); restore(row); }}
+      >
+        <RotateCcw className="w-3.5 h-3.5" /> {busyId === row.id ? "…" : "Restore"}
+      </Button>
+    );
+  };
 
   useEffect(() => {
     (async () => {
@@ -107,6 +160,7 @@ const AuditLog = () => {
       ? <span className="whitespace-pre-wrap">{v}</span>
       : <span className="text-muted-foreground italic">wajah nahi likhi</span> },
     ...(isSuper ? [{ key: "shop", label: "Shop", render: (v: string) => v || "—" }] : []),
+    { key: "restored_at", label: "", render: (_: any, r: any) => <RestoreCell row={r} /> },
   ];
 
   return (
@@ -167,6 +221,9 @@ const AuditLog = () => {
                   <dt className="text-muted-foreground">Kyun</dt><dd className="whitespace-pre-wrap">{open.reason || "—"}</dd>
                   {isSuper && (<><dt className="text-muted-foreground">Shop</dt><dd>{open.shop || "—"}</dd></>)}
                 </dl>
+                {open.action === "delete" && (
+                  <div className="mt-3"><RestoreCell row={open} /></div>
+                )}
                 <p className="mt-4 mb-1 text-sm font-semibold">Poora record (jaisa delete/void se pehle tha)</p>
                 <div className="rounded-md border divide-y text-sm">
                   {Object.entries(open.record || {}).map(([k, v]) => (
