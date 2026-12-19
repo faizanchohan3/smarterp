@@ -114,7 +114,8 @@ const AuditLog = () => {
   };
 
   const PurgeButton = ({ row }: { row: any }) => {
-    if (!isOwner) return null;
+    // A restored entry is live data again; nothing left to erase here.
+    if (!isOwner || row.restored_at) return null;
     return (
       <Button
         size="sm"
