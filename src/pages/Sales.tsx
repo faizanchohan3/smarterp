@@ -62,7 +62,7 @@ const Sales = () => {
   const sales = allSales.filter((s: any) => !s.voided_at);
   const [voidTarget, setVoidTarget] = useState<any>(null);
   const { data: customers, fetch: fetchCustomers } = useBusinessData("customers");
-  const { data: products, loading: productsLoading } = useBusinessData("products");
+  const { data: products, loading: productsLoading, fetch: fetchProducts } = useBusinessData("products");
   const { data: suppliers } = useBusinessData("suppliers");
   const { data: goldRates, loading: ratesLoading } = useBusinessData("gold_rates" as any);
   const latestRate: any = getLatestRate(goldRates as any[]);
@@ -356,6 +356,7 @@ const Sales = () => {
     if (result.error) {
       toast({ title: "Sale save nahi hui", description: result.error, variant: "destructive" });
       if (result.saleId) fetchSales();
+      fetchProducts(); // show the real stock left (another counter may have sold it)
       return;
     }
     if (result.warning) toast({ title: "Sale saved, lekin ek masla hai", description: result.warning, variant: "destructive" });
@@ -371,6 +372,7 @@ const Sales = () => {
     setRepaymentDate("");
     setSaleNote("");
     fetchSales();
+    fetchProducts();
   };
 
   const [sortOrder, setSortOrder] = useState<"desc" | "asc">("desc");
