@@ -1,9 +1,13 @@
 import { supabase } from "@/integrations/supabase/client";
 import { apiUrl } from "@/lib/platform";
 
+/** staff = daily counter work; business_admin = manager (owner-level: Audit log, team). */
+export type TeamRole = "staff" | "business_admin";
+
 export interface StaffMember {
   user_id: string;
   email: string | null;
+  role: TeamRole;
   full_name: string | null;
   created_at: string | null;
   last_sign_in_at: string | null;
@@ -30,8 +34,11 @@ async function call<T = {}>(body: Record<string, any>): Promise<T & { error?: st
 
 export const listStaff = () => call<{ staff?: StaffMember[] }>({ action: "list" });
 
-export const addStaff = (fullName: string, email: string, password: string) =>
-  call({ action: "add", fullName, email, password });
+export const addStaff = (fullName: string, email: string, password: string, role: TeamRole) =>
+  call({ action: "add", fullName, email, password, role });
+
+export const setStaffRole = (targetUserId: string, role: TeamRole) =>
+  call({ action: "set_role", targetUserId, role });
 
 export const resetStaffPassword = (targetUserId: string, password: string) =>
   call({ action: "reset_password", targetUserId, password });

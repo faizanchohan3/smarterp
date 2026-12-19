@@ -6,7 +6,13 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { Users, UserPlus, KeyRound, Trash2, Loader2, Eye, EyeOff } from "lucide-react";
-import { addStaff, listStaff, removeStaff, resetStaffPassword, type StaffMember } from "@/lib/staffApi";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { addStaff, listStaff, removeStaff, resetStaffPassword, setStaffRole, type StaffMember, type TeamRole } from "@/lib/staffApi";
+
+const ROLE_INFO: Record<TeamRole, { label: string; help: string }> = {
+  staff: { label: "Staff", help: "Rozana kaam: sales, products, purchases. Audit log, staff aur shop settings nahi." },
+  business_admin: { label: "Manager", help: "Owner jaisi ijazat: Audit log, staff banana, shop settings." },
+};
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString() : "—");
 
@@ -21,7 +27,7 @@ const StaffManager = () => {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const [form, setForm] = useState({ name: "", email: "", password: "" });
+  const [form, setForm] = useState<{ name: string; email: string; password: string; role: TeamRole }>({ name: "", email: "", password: "", role: "staff" });
   const [showPw, setShowPw] = useState(false);
   const [adding, setAdding] = useState(false);
 
@@ -42,17 +48,17 @@ const StaffManager = () => {
 
   const add = async () => {
     setAdding(true);
-    const res = await addStaff(form.name.trim(), form.email.trim(), form.password);
+    const res = await addStaff(form.name.trim(), form.email.trim(), form.password, form.role);
     setAdding(false);
     if (res.error) {
       toast({ title: "Staff add nahi hua", description: res.error, variant: "destructive" });
       return;
     }
     toast({
-      title: `${form.name.trim()} staff ban gaye`,
+      title: `${form.name.trim()} ${ROLE_INFO[form.role].label} ban gaye`,
       description: `Login: ${form.email.trim().toLowerCase()} aur jo password aap ne rakha. Ye unhein bata dein.`,
     });
-    setForm({ name: "", email: "", password: "" });
+    setForm({ name: "", email: "", password: "", role: "staff" });
     load();
   };
 
@@ -68,6 +74,18 @@ const StaffManager = () => {
     toast({ title: "Password badal gaya", description: `${pwTarget.full_name || pwTarget.email} ab naye password se login karein.` });
     setPwTarget(null);
     setNewPw("");
+  };
+
+  const changeRole = async (s: StaffMember, role: TeamRole) => {
+    if (role === s.role) return;
+    setStaff((list) => list.map((x) => (x.user_id === s.user_id ? { ...x, role } : x)));
+    const res = await setStaffRole(s.user_id, role);
+    if (res.error) {
+      toast({ title: "Role nahi badla", description: res.error, variant: "destructive" });
+      load();
+      return;
+    }
+    toast({ title: "Role badal gaya", description: `${s.full_name || s.email} ab ${ROLE_INFO[role].label} hain. Agli dafa login/refresh par lagu hoga.` });
   };
 
   const confirmRemove = async () => {
@@ -91,17 +109,17 @@ const StaffManager = () => {
       <CardHeader className="pb-3">
         <CardTitle className="text-sm flex items-center gap-2">
           <Users className="w-4 h-4 text-primary" />
-          Staff / Users
+          Staff / Users (roles)
         </CardTitle>
         <p className="text-xs text-muted-foreground">
-          Counter staff ke liye alag login banayein. Woh isi shop mein kaam karenge. Audit log aur ye hissa sirf aap (owner) ko nazar aata hai.
+          Har bande ka alag login banayein aur role dein. Staff rozana kaam karta hai; Manager ko owner jaisi ijazat milti hai (Audit log, staff, settings).
         </p>
       </CardHeader>
       <CardContent className="space-y-5">
         {/* Add staff */}
         <div className="rounded-lg border p-3 space-y-3">
           <p className="text-sm font-medium flex items-center gap-2"><UserPlus className="w-4 h-4" /> Naya staff</p>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="staff-name" className="text-sm">Naam</Label>
               <Input id="staff-name" placeholder="Masalan: Ali" value={form.name}
@@ -125,7 +143,18 @@ const StaffManager = () => {
                 </button>
               </div>
             </div>
+            <div className="space-y-1.5">
+              <Label className="text-sm">Role</Label>
+              <Select value={form.role} onValueChange={(v) => setForm((f) => ({ ...f, role: v as TeamRole }))}>
+                <SelectTrigger aria-label="Role"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="staff">Staff</SelectItem>
+                  <SelectItem value="business_admin">Manager</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
+          <p className="text-xs text-muted-foreground">{ROLE_INFO[form.role].label}: {ROLE_INFO[form.role].help}</p>
           <Button type="button" className="gap-2" onClick={add} disabled={!formOk || adding}>
             {adding ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />}
             Add staff
@@ -134,7 +163,7 @@ const StaffManager = () => {
 
         {/* Staff list */}
         <div>
-          <p className="text-sm font-medium mb-2">Aap ka staff</p>
+          <p className="text-sm font-medium mb-2">Aap ki team</p>
           {loading ? (
             <p className="text-sm text-muted-foreground flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading…</p>
           ) : loadError ? (
@@ -151,7 +180,14 @@ const StaffManager = () => {
                       {s.email} · Bana: {when(s.created_at)} · Aakhri login: {when(s.last_sign_in_at)}
                     </p>
                   </div>
-                  <div className="flex gap-2 shrink-0">
+                  <div className="flex flex-wrap gap-2 shrink-0">
+                    <Select value={s.role} onValueChange={(v) => changeRole(s, v as TeamRole)}>
+                      <SelectTrigger className="h-8 w-28" aria-label={`Role of ${s.full_name || s.email}`}><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="staff">Staff</SelectItem>
+                        <SelectItem value="business_admin">Manager</SelectItem>
+                      </SelectContent>
+                    </Select>
                     <Button size="sm" variant="outline" className="gap-1.5" onClick={() => { setPwTarget(s); setNewPw(""); }}>
                       <KeyRound className="w-3.5 h-3.5" /> Password
                     </Button>

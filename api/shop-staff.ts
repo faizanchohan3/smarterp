@@ -1,10 +1,11 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 // Vercel serverless function — runs server-side only.
-// Lets a SHOP OWNER manage their own staff logins: list, add, reset password,
-// remove. Creating/deleting logins needs the Supabase service role key, which
+// Lets a SHOP OWNER (or a manager = business_admin) manage their shop's team
+// logins: list, add (as Staff or Manager), change role, reset password, remove. Creating/deleting logins needs the Supabase service role key, which
 // never reaches the browser. Every action is limited to the caller's own shop,
-// and only staff accounts can be touched (never the owner or other shops).
+// and only staff/manager accounts can be touched (never the shop's owner,
+// yourself, or anyone from another shop).
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL as string;
 const SERVICE_ROLE_KEY = process.env.SUPABASE_SECRET_KEY as string;
@@ -31,11 +32,23 @@ async function ownedBusinessId(admin: SupabaseClient, userId: string): Promise<s
   return (roles && roles[0]?.business_id) || null;
 }
 
-/** True if target is a staff member of this shop (and nothing more). */
-async function isStaffOf(admin: SupabaseClient, targetUserId: string, businessId: string): Promise<boolean> {
+const TEAM_ROLES = ['staff', 'business_admin'];
+
+/** The shop's actual owner (the account that created it) — never manageable here. */
+async function isShopOwner(admin: SupabaseClient, userId: string, businessId: string): Promise<boolean> {
+  for (const col of ['owner_id', 'user_id']) {
+    const { data, error } = await admin.from('businesses').select('id').eq('id', businessId).eq(col, userId).limit(1);
+    if (!error && data && data.length > 0) return true;
+  }
+  return false;
+}
+
+/** True if target is a team member (staff or manager) of this shop only, and not its owner. */
+async function isTeamMemberOf(admin: SupabaseClient, targetUserId: string, businessId: string): Promise<boolean> {
   const { data } = await admin.from('user_roles').select('role, business_id').eq('user_id', targetUserId);
   if (!data || data.length === 0) return false;
-  return data.every((r: any) => r.role === 'staff' && r.business_id === businessId);
+  if (!data.every((r: any) => TEAM_ROLES.includes(r.role) && r.business_id === businessId)) return false;
+  return !(await isShopOwner(admin, targetUserId, businessId));
 }
 
 export default async function handler(req: any, res: any) {
@@ -66,18 +79,23 @@ export default async function handler(req: any, res: any) {
   const businessId = await ownedBusinessId(admin, caller.id);
   if (!businessId) return res.status(403).json({ error: 'Sirf shop owner staff manage kar sakta hai' });
 
-  const { action, email, password, fullName, targetUserId } = req.body || {};
+  const { action, email, password, fullName, targetUserId, role } = req.body || {};
+  const teamRole = role === 'business_admin' ? 'business_admin' : 'staff';
 
   try {
     if (action === 'list') {
       const { data: roles, error } = await admin
         .from('user_roles')
-        .select('user_id')
+        .select('user_id, role')
         .eq('business_id', businessId)
-        .eq('role', 'staff');
+        .in('role', TEAM_ROLES);
       if (error) return res.status(400).json({ error: error.message });
 
-      const ids = (roles || []).map((r: any) => r.user_id).filter((id: string) => id !== caller.id);
+      const roleOf = new Map((roles || []).map((r: any) => [r.user_id, r.role]));
+      const candidates = Array.from(roleOf.keys()).filter((id) => id !== caller.id);
+      // Leave out the shop's owner account itself.
+      const ids: string[] = [];
+      for (const id of candidates) if (!(await isShopOwner(admin, id, businessId))) ids.push(id);
       const { data: profiles } = ids.length
         ? await admin.from('profiles').select('user_id, full_name').in('user_id', ids)
         : { data: [] as any[] };
@@ -87,6 +105,7 @@ export default async function handler(req: any, res: any) {
         return {
           user_id: id,
           email: data?.user?.email || null,
+          role: roleOf.get(id) || 'staff',
           full_name: profiles?.find((p: any) => p.user_id === id)?.full_name || data?.user?.user_metadata?.full_name || null,
           created_at: data?.user?.created_at || null,
           last_sign_in_at: data?.user?.last_sign_in_at || null,
@@ -124,7 +143,7 @@ export default async function handler(req: any, res: any) {
 
       const { error: roleErr } = await admin
         .from('user_roles')
-        .insert({ user_id: newId, role: 'staff', business_id: businessId });
+        .insert({ user_id: newId, role: teamRole, business_id: businessId });
       if (roleErr) {
         await admin.auth.admin.deleteUser(newId); // don't leave a half-made login behind
         return res.status(400).json({ error: `Staff role set nahi hua: ${roleErr.message}` });
@@ -132,10 +151,18 @@ export default async function handler(req: any, res: any) {
       return res.status(200).json({ success: true, user_id: newId });
     }
 
-    if (action === 'reset_password' || action === 'remove') {
+    if (action === 'reset_password' || action === 'remove' || action === 'set_role') {
       if (!targetUserId) return res.status(400).json({ error: 'targetUserId is required' });
-      if (targetUserId === caller.id || !(await isStaffOf(admin, targetUserId, businessId))) {
+      if (targetUserId === caller.id) return res.status(403).json({ error: 'Apna role ya login yahan se nahi badal sakte' });
+      if (!(await isTeamMemberOf(admin, targetUserId, businessId))) {
         return res.status(403).json({ error: 'Ye user aap ki shop ka staff nahi' });
+      }
+
+      if (action === 'set_role') {
+        const { error } = await admin.from('user_roles').update({ role: teamRole })
+          .eq('user_id', targetUserId).eq('business_id', businessId);
+        if (error) return res.status(400).json({ error: error.message });
+        return res.status(200).json({ success: true });
       }
 
       if (action === 'reset_password') {
