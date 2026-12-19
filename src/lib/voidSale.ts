@@ -33,6 +33,17 @@ export async function voidSale(opts: {
   userId?: string | null;
 }): Promise<{ error?: string }> {
   const { sale, reason, businessId, userId } = opts;
+
+  // Preferred: one database transaction (stock is added back inside the
+  // database, so two people at once can't overwrite each other's count).
+  const { error: rpcErr } = await (supabase.rpc as any)("void_sale_atomic", { p_sale_id: sale.id, p_reason: reason });
+  if (!rpcErr) return {};
+  if (rpcErr.code !== "PGRST202" && rpcErr.code !== "42883") {
+    const missing = /voided_at|void_reason|voided_by/.test(rpcErr.message || "");
+    return { error: missing ? MISSING_COLUMN_HELP : rpcErr.message };
+  }
+
+  // Fallback until migration 20261219000006 is run: step by step from the browser.
   const now = new Date().toISOString();
 
   const { data: marked, error } = await (supabase.from("sales") as any)

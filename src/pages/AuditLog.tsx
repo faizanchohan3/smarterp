@@ -84,7 +84,7 @@ const AuditLog = () => {
   };
 
   const RestoreCell = ({ row }: { row: any }) => {
-    if (row.action !== "delete") return null;
+    if (row.action !== "delete") return <span className="text-xs text-muted-foreground">—</span>;
     if (row.restored_at) {
       return (
         <span className="inline-flex items-center gap-1 text-xs font-medium text-success whitespace-nowrap" title={new Date(row.restored_at).toLocaleString()}>
@@ -93,7 +93,7 @@ const AuditLog = () => {
       );
     }
     if (!RESTORABLE.has(row.table_name)) {
-      return <span className="text-xs text-muted-foreground" title="Is ka hisaab bhi badla tha, is liye dobara entry karein">—</span>;
+      return <span className="text-xs text-muted-foreground whitespace-nowrap" title="Is ka hisaab bhi badla tha, is liye dobara entry karein">Dobara entry karein</span>;
     }
     return (
       <Button
@@ -138,6 +138,8 @@ const AuditLog = () => {
   }, [rows, action, module, search, shops]);
 
   const columns = [
+    // First column so it is visible on phones without scrolling sideways.
+    { key: "restored_at", label: "Restore", render: (_: any, r: any) => <RestoreCell row={r} /> },
     { key: "created_at", label: "Kab", render: (v: string) => (
       <span className="whitespace-nowrap tabular-nums">{new Date(v).toLocaleString()}</span>
     ) },
@@ -160,7 +162,6 @@ const AuditLog = () => {
       ? <span className="whitespace-pre-wrap">{v}</span>
       : <span className="text-muted-foreground italic">wajah nahi likhi</span> },
     ...(isSuper ? [{ key: "shop", label: "Shop", render: (v: string) => v || "—" }] : []),
-    { key: "restored_at", label: "", render: (_: any, r: any) => <RestoreCell row={r} /> },
   ];
 
   return (
